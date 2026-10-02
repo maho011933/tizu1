@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, Polyline, useMapEvents, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import './App.css';
@@ -6,6 +6,7 @@ import L from 'leaflet';
 import { useLocation, AVATAR_OPTIONS } from './context/LocationContext';
 import { getMarkerIcon, getHomeIcon, typeLabels, typeColors } from './utils/mapUtils';
 import type { Hazard } from './types';
+import { PwaBanner, PwaInstallButton } from './components/PwaBanner';
 
 // Leaflet デフォルトアイコン設定
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -55,6 +56,16 @@ function App() {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [mapCenter, setMapCenter] = useState<[number, number]>(TENDO_POS);
   const [zoomLevel, setZoomLevel] = useState<number>(15);
+
+  // 📱 モバイル表示判定 & ボトムナビタブステート
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    return typeof window !== 'undefined' ? window.innerWidth <= 768 : false;
+  });
+  const [mobileTab, setMobileTab] = useState<'map' | 'report' | 'list'>('map');
+
+  // 📷 写真撮影・選択用 ref
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ヒートマップ表示モード
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
@@ -142,6 +153,30 @@ function App() {
     fetchHazards();
   }, [fetchHazards]);
 
+  // 📱 モバイル画面幅検知 & PWAショートカット検知
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleResize = () => {
+      setIsMobile(window.innerWidth <= 768);
+    };
+    window.addEventListener('resize', handleResize);
+
+    // PWAショートカット (URLクエリ ?action=report) のハンドリング
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('action') === 'report') {
+        setMobileTab('report');
+      }
+    } catch {
+      // ignore
+    }
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
   // SSE 接近通知の購読
   useEffect(() => {
     if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
@@ -200,6 +235,9 @@ function App() {
   // マップクリック時の座標選択
   const handleMapClick = (lat: number, lng: number) => {
     setSelectedPos([lat, lng]);
+    if (isMobile && mobileTab === 'map') {
+      showToast('📍 ばしょをえらんだよ！下の「📝ほうこく」から送信できるよ');
+    }
   };
 
   // 編集開始
@@ -212,6 +250,9 @@ function App() {
     setFormTimeOfDay(h.timeOfDay || 'all');
     setImagePreview(h.imageUrl || null);
     setFormImage(null);
+    if (isMobile) {
+      setMobileTab('report');
+    }
   };
 
   // 編集キャンセル
@@ -484,11 +525,14 @@ function App() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw', overflow: 'hidden', fontFamily: '"Nunito", "M PLUS Rounded 1c", sans-serif' }}>
       
+      {/* 📶 PWA更新・オフライン・インストール案内バナー */}
+      <PwaBanner onNotify={showToast} />
+
       {/* 🌟 ヘッダー */}
       <header style={{
         backgroundColor: '#FF6B6B',
         color: 'white',
-        padding: '0.6rem 1rem',
+        padding: 'calc(0.6rem + var(--sat)) 1rem 0.6rem 1rem',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -506,6 +550,9 @@ function App() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {/* 📲 PWAインストールボタン (インストール可能な場合に表示) */}
+          <PwaInstallButton onNotify={showToast} />
+
           {/* 🔥 ヒートマップ切り替えボタン */}
           <button
             onClick={() => {
@@ -715,24 +762,27 @@ function App() {
       </div>
 
       {/* 📦 メインコンテンツ（2カラム：サイドバー＆マップ） */}
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' }}>
         
         {/* 📋 左側サイドバー（投稿フォーム ＆ リスト） */}
         <aside style={{
-          width: '360px',
-          minWidth: '320px',
-          maxWidth: '420px',
+          width: isMobile ? '100%' : '360px',
+          minWidth: isMobile ? '100%' : '320px',
+          maxWidth: isMobile ? '100%' : '420px',
           backgroundColor: '#F8F9FA',
-          borderRight: '2px solid #E9ECEF',
-          display: 'flex',
+          borderRight: isMobile ? 'none' : '2px solid #E9ECEF',
+          display: isMobile && mobileTab === 'map' ? 'none' : 'flex',
           flexDirection: 'column',
           overflowY: 'auto',
           padding: '1rem',
-          boxSizing: 'border-box'
+          paddingBottom: isMobile ? 'calc(75px + var(--sab))' : '1rem',
+          boxSizing: 'border-box',
+          height: '100%'
         }}>
           
           {/* 📝 投稿フォーム */}
           <div style={{
+            display: isMobile && mobileTab === 'list' ? 'none' : 'block',
             backgroundColor: 'white',
             padding: '1rem',
             borderRadius: '16px',
@@ -863,27 +913,141 @@ function App() {
                 </div>
               </div>
 
-              {/* 写真選択 */}
+              {/* 写真選択（カメラ直接起動 & アルバム選択） */}
               <div style={{ marginBottom: '0.8rem' }}>
                 <label style={{ display: 'block', fontWeight: 'bold', fontSize: '0.85rem', marginBottom: '0.3rem', color: '#2C3E50' }}>
                   しゃしん
                 </label>
+
+                {/* 隠しカメラ用インプット (背面カメラ直接起動) */}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  ref={cameraInputRef}
+                  onChange={handleImageChange}
+                  style={{ display: 'none' }}
+                />
+
+                {/* 隠しアルバム選択用インプット */}
+                <input
+                  type="file"
+                  accept="image/*"
+                  ref={fileInputRef}
+                  onChange={handleImageChange}
+                  style={{ display: 'none' }}
+                />
+
+                {/* モバイル実機で使いやすい撮影・選択ボタン */}
+                <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.4rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    style={{
+                      flex: 1,
+                      padding: '0.45rem',
+                      background: '#EBF5FB',
+                      color: '#2980B9',
+                      border: '1px solid #AED6F1',
+                      borderRadius: '10px',
+                      fontSize: '0.8rem',
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.3rem'
+                    }}
+                  >
+                    <span>📷</span>
+                    <span>カメラでとる</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    style={{
+                      flex: 1,
+                      padding: '0.45rem',
+                      background: '#F4F6F6',
+                      color: '#546E7A',
+                      border: '1px solid #CFD8DC',
+                      borderRadius: '10px',
+                      fontSize: '0.8rem',
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.3rem'
+                    }}
+                  >
+                    <span>🖼️</span>
+                    <span>写真からえらぶ</span>
+                  </button>
+                </div>
+
+                {/* 通常のファイルインプット（テスト・PC互換用） */}
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handleImageChange}
-                  style={{ fontSize: '0.8rem', width: '100%' }}
+                  style={{ fontSize: '0.8rem', width: '100%', display: imagePreview ? 'none' : 'block' }}
                 />
+
                 {imagePreview && (
-                  <div style={{ marginTop: '0.3rem' }}>
-                    <img src={imagePreview} alt="プレビュー" style={{ maxHeight: '70px', borderRadius: '6px' }} />
+                  <div style={{ marginTop: '0.4rem', position: 'relative', display: 'inline-block' }}>
+                    <img src={imagePreview} alt="プレビュー" style={{ maxHeight: '80px', borderRadius: '8px', border: '2px solid #DDD' }} />
+                    <button
+                      type="button"
+                      onClick={() => { setFormImage(null); setImagePreview(null); }}
+                      style={{
+                        position: 'absolute',
+                        top: '-8px',
+                        right: '-8px',
+                        background: '#E74C3C',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: '50%',
+                        width: '22px',
+                        height: '22px',
+                        fontSize: '12px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
+                      }}
+                      title="しゃしんを消す"
+                    >
+                      ✕
+                    </button>
                   </div>
                 )}
               </div>
 
               {/* 座標選択ガイド */}
               <div style={{ marginBottom: '0.8rem', fontSize: '0.8rem', color: selectedPos ? '#2ECC71' : '#E67E22', fontWeight: 'bold' }}>
-                {selectedPos ? `📍 ばしょ選択済み (${selectedPos[0].toFixed(4)}, ${selectedPos[1].toFixed(4)})` : '👉 ちずを おして ばしょを えらんでね！'}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.3rem' }}>
+                  <span>{selectedPos ? `📍 ばしょ選択済み (${selectedPos[0].toFixed(4)}, ${selectedPos[1].toFixed(4)})` : '👉 ちずを おして ばしょを えらんでね！'}</span>
+                  {isMobile && (
+                    <button
+                      type="button"
+                      onClick={() => setMobileTab('map')}
+                      style={{
+                        background: '#EBF5FB',
+                        color: '#2980B9',
+                        border: '1px solid #AED6F1',
+                        borderRadius: '12px',
+                        padding: '2px 8px',
+                        fontSize: '0.75rem',
+                        fontWeight: 'bold',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ちずでえらぶ 🗺️
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* 送信・キャンセルボタン */}
@@ -919,7 +1083,7 @@ function App() {
           </div>
 
           {/* 📋 危険箇所一覧リスト */}
-          <div>
+          <div style={{ display: isMobile && mobileTab === 'report' ? 'none' : 'block', flex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
               <h3 style={{ margin: 0, fontSize: '1rem', color: '#2C3E50', fontWeight: 900 }}>
                 危険箇所一覧 ({filteredHazards.length}件)
@@ -1063,6 +1227,32 @@ function App() {
                         </button>
                       </div>
                     )}
+
+                    {/* モバイルで地図へ移動ボタン */}
+                    {isMobile && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMapCenter([h.lat, h.lng]);
+                          setZoomLevel(17);
+                          setMobileTab('map');
+                        }}
+                        style={{
+                          width: '100%',
+                          marginTop: '0.5rem',
+                          padding: '0.4rem',
+                          background: '#EBF5FB',
+                          color: '#2980B9',
+                          border: '1px solid #AED6F1',
+                          borderRadius: '8px',
+                          fontSize: '0.75rem',
+                          fontWeight: 'bold',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        📍 ちずでここを見る
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -1072,7 +1262,51 @@ function App() {
         </aside>
 
         {/* 🗺️ 右側マップエリア */}
-        <div style={{ flex: 1, position: 'relative' }}>
+        <div style={{
+          flex: 1,
+          position: 'relative',
+          display: isMobile && mobileTab !== 'map' ? 'none' : 'block'
+        }}>
+          {/* モバイル用：場所選択後の報告誘導フローティングバナー */}
+          {isMobile && selectedPos && (
+            <div style={{
+              position: 'absolute',
+              top: '12px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 1000,
+              background: 'white',
+              padding: '0.4rem 0.9rem',
+              borderRadius: '25px',
+              boxShadow: '0 4px 15px rgba(0,0,0,0.2)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.6rem',
+              border: '2px solid #2ECC71',
+              whiteSpace: 'nowrap'
+            }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#27AE60' }}>
+                📍 ばしょ選択中
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileTab('report')}
+                style={{
+                  background: '#FF6B6B',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '15px',
+                  padding: '0.3rem 0.7rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 'bold',
+                  cursor: 'pointer'
+                }}
+              >
+                📝 ほうこく画面へ ➔
+              </button>
+            </div>
+          )}
+
           <MapContainer
             center={TENDO_POS}
             zoom={zoomLevel}
@@ -1266,8 +1500,8 @@ function App() {
           {/* 🗺️ マップのみかた凡例 (Legend: ヒートマップ & ピンサイズ) */}
           <div style={{
             position: 'absolute',
-            bottom: '20px',
-            left: '20px',
+            bottom: isMobile ? 'calc(75px + var(--sab))' : '20px',
+            left: isMobile ? '10px' : '20px',
             background: 'rgba(255, 255, 255, 0.94)',
             backdropFilter: 'blur(6px)',
             padding: '0.7rem 1rem',
@@ -1277,7 +1511,7 @@ function App() {
             fontSize: '0.8rem',
             color: '#2C3E50',
             border: '2px solid #FFE082',
-            maxWidth: '240px'
+            maxWidth: isMobile ? '200px' : '240px'
           }}>
             <div style={{ fontWeight: 900, marginBottom: '0.4rem', display: 'flex', alignItems: 'center', gap: '0.3rem', color: '#D35400' }}>
               <span>🗺️</span>
@@ -1335,7 +1569,15 @@ function App() {
           </div>
 
           {/* クイック操作ボタン */}
-          <div style={{ position: 'absolute', bottom: '20px', right: '20px', display: 'flex', flexDirection: 'column', gap: '10px', zIndex: 1000 }}>
+          <div style={{
+            position: 'absolute',
+            bottom: isMobile ? 'calc(75px + var(--sab))' : '20px',
+            right: isMobile ? '10px' : '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+            zIndex: 1000
+          }}>
             {userPos && (
               <button
                 onClick={() => { setMapCenter(userPos); setZoomLevel(16); }}
@@ -1402,6 +1644,40 @@ function App() {
           </div>
         </div>
       </div>
+
+      {/* 📱 モバイル用ボトムナビゲーションバー */}
+      {isMobile && (
+        <nav className="mobile-bottom-nav" aria-label="モバイルナビゲーション">
+          <button
+            type="button"
+            className={`mobile-nav-item ${mobileTab === 'map' ? 'active' : ''}`}
+            onClick={() => setMobileTab('map')}
+          >
+            <span className="nav-icon">🗺️</span>
+            <span>ちず</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-nav-item ${mobileTab === 'report' ? 'active' : ''}`}
+            onClick={() => setMobileTab('report')}
+          >
+            <span className="nav-icon">📝</span>
+            <span>ほうこく</span>
+            {selectedPos && <span className="mobile-nav-badge">📍</span>}
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-nav-item ${mobileTab === 'list' ? 'active' : ''}`}
+            onClick={() => setMobileTab('list')}
+          >
+            <span className="nav-icon">📋</span>
+            <span>リスト</span>
+            <span className="mobile-nav-badge">{filteredHazards.length}</span>
+          </button>
+        </nav>
+      )}
 
       {/* 🎭 アバター選択モーダル */}
       {isAvatarModalOpen && (

@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
-const isHttps = process.env.HTTPS === 'true';
+const isHttps = process.env.HTTPS === 'true' || process.argv.includes('--https');
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -13,17 +13,22 @@ export default defineConfig({
     isHttps ? basicSsl() : null,
     VitePWA({
       registerType: 'autoUpdate',
+      devOptions: {
+        enabled: true
+      },
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
         name: 'みんなの安全マップ',
         short_name: '安全マップ',
         description: 'こどもから おとなまで みんなで まちの あんぜんを まもる マップアプリ',
-        theme_color: '#2C3E50',
+        lang: 'ja',
+        theme_color: '#FF6B6B',
         background_color: '#F0F4F8',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
         scope: '/',
+        categories: ['safety', 'navigation', 'education'],
         icons: [
           {
             src: 'pwa-192x192.png',
@@ -40,6 +45,22 @@ export default defineConfig({
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable'
+          }
+        ],
+        shortcuts: [
+          {
+            name: 'ちずをみる',
+            short_name: 'ちず',
+            description: 'みんなのあんぜんマップをひらく',
+            url: '/',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
+          },
+          {
+            name: 'あぶないよ！をほうこく',
+            short_name: 'ほうこく',
+            description: 'あぶない場所をあたらしく報告する',
+            url: '/?action=report',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
           }
         ]
       },

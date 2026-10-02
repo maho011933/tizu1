@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "dev:local": "vite",
+    "dev:https": "vite --host --https",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview --host",
