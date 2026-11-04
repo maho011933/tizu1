@@ -9,6 +9,8 @@ frontend/node_modules/
 dist/
 build/
 frontend/dist/
+frontend/dev-dist/
+dev-dist/
 
 # Environment variables & local configs
 .env
