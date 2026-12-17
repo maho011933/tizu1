@@ -51,8 +51,8 @@ describe('LocationContext (位置情報・アバター管理・追跡機能)', (
   // 2. AVATAR_OPTIONS 定義の検証
   // ==========================================
   describe('AVATAR_OPTIONS - アバタープリセット定義', () => {
-    it('7種類のアバター（boy, girl, bike, car, cat, dog, robot）が定義されていること', () => {
-      const expectedIds = ['boy', 'girl', 'bike', 'car', 'cat', 'dog', 'robot'];
+    it('10種類のアバター（boy, girl, bike, car, cat, dog, robot, rabbit, panda, dino）が定義されていること', () => {
+      const expectedIds = ['boy', 'girl', 'bike', 'car', 'cat', 'dog', 'robot', 'rabbit', 'panda', 'dino'];
       const actualIds = AVATAR_OPTIONS.map((a) => a.id);
       expect(actualIds).toEqual(expectedIds);
     });

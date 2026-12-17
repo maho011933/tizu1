@@ -24,6 +24,9 @@ export const AVATAR_OPTIONS: AvatarOption[] = [
   { id: 'cat', emoji: '🐱', label: 'ネコちゃん', color: '#F1C40F', type: 'pet' },
   { id: 'dog', emoji: '🐶', label: 'イヌちゃん', color: '#9B59B6', type: 'pet' },
   { id: 'robot', emoji: '🤖', label: 'ロボット', color: '#1ABC9C', type: 'walk' },
+  { id: 'rabbit', emoji: '🐰', label: 'ウサギちゃん', color: '#E84393', type: 'pet' },
+  { id: 'panda', emoji: '🐼', label: 'パンダ', color: '#34495E', type: 'pet' },
+  { id: 'dino', emoji: '🦖', label: 'きょうりゅう', color: '#27AE60', type: 'pet' },
 ];
 
 export interface LocationContextType {
