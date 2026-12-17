@@ -332,4 +332,90 @@ describe('Hazard Form & Map Interaction Tests (投稿フォーム・リスト動
     expect(mapContainer).toHaveAttribute('data-max-bounds-viscosity', '1');
     expect(mapContainer).toHaveAttribute('data-world-copy-jump', 'false');
   });
+
+  it('現在地が未取得でも「📍 いまのばしょをさがす」ボタンが表示され、押下すると現在地ピンが表示されること', async () => {
+    const mockWatchPosition = vi.fn().mockReturnValue(1);
+    const mockClearWatch = vi.fn();
+    const mockGetCurrentPosition = vi.fn((success: PositionCallback) => {
+      success({
+        coords: {
+          latitude: 38.3596,
+          longitude: 140.3782,
+          accuracy: 15,
+          altitude: null,
+          altitudeAccuracy: null,
+          heading: null,
+          speed: null,
+          toJSON: () => ({}),
+        },
+        timestamp: 1700000000000,
+        toJSON: () => ({}),
+      });
+    });
+
+    Object.defineProperty(globalThis.navigator, 'geolocation', {
+      value: {
+        watchPosition: mockWatchPosition,
+        clearWatch: mockClearWatch,
+        getCurrentPosition: mockGetCurrentPosition,
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    render(
+      <LocationProvider>
+        <App />
+      </LocationProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('みちが せまくて くるまが あぶない').length).toBeGreaterThan(0);
+    });
+
+    const locateBtn = screen.getByRole('button', { name: 'いまのばしょをさがす' });
+    fireEvent.click(locateBtn);
+
+    await waitFor(() => {
+      const markers = screen.getAllByTestId('map-marker');
+      expect(markers.some((m) => m.getAttribute('data-icon-class') === 'user-location-icon')).toBe(true);
+    });
+    expect(screen.getByRole('button', { name: 'いまのばしょに移動' })).toBeInTheDocument();
+  });
+
+  it('位置情報エラー時には案内バナーが表示され、閉じられること', async () => {
+    const mockWatchPosition = vi.fn((_success: PositionCallback, error?: PositionErrorCallback) => {
+      error?.({
+        code: 1,
+        message: 'User denied geolocation',
+        PERMISSION_DENIED: 1,
+        POSITION_UNAVAILABLE: 2,
+        TIMEOUT: 3,
+      });
+      return 2;
+    });
+
+    Object.defineProperty(globalThis.navigator, 'geolocation', {
+      value: {
+        watchPosition: mockWatchPosition,
+        clearWatch: vi.fn(),
+        getCurrentPosition: vi.fn(),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    render(
+      <LocationProvider>
+        <App />
+      </LocationProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('いまの ばしょが わかりません');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '位置情報案内をとじる' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });

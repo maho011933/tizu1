@@ -135,11 +135,11 @@ const resolveImageUrl = (url?: string | null): string => {
 };
 
 // マップ移動ヘルパー
-const MapUpdater: React.FC<{ center: [number, number]; zoom?: number }> = ({ center, zoom }) => {
+const MapUpdater: React.FC<{ center: [number, number]; zoom?: number; trigger?: number }> = ({ center, zoom, trigger }) => {
   const map = useMap();
   useEffect(() => {
     map.setView(center, zoom || map.getZoom());
-  }, [center, zoom, map]);
+  }, [center, zoom, trigger, map]);
   return null;
 };
 
@@ -177,6 +177,15 @@ function App() {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [mapCenter, setMapCenter] = useState<[number, number]>(TENDO_POS);
   const [zoomLevel, setZoomLevel] = useState<number>(15);
+  const [mapMoveTrigger, setMapMoveTrigger] = useState<number>(0);
+
+  const moveMapTo = useCallback((pos: [number, number], zoom?: number) => {
+    setMapCenter(pos);
+    if (typeof zoom === 'number') {
+      setZoomLevel(zoom);
+    }
+    setMapMoveTrigger(prev => prev + 1);
+  }, []);
 
   // 📷 写真撮影・選択用 ref
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -292,18 +301,50 @@ function App() {
   // 位置情報コンテキスト
   const {
     userPos,
+    accuracy,
     heading,
     isMoving,
+    error: locationError,
     avatar,
     setAvatar,
     isSimulating,
-    toggleSimulation
+    toggleSimulation,
+    requestCurrentLocation
   } = useLocation();
+
+  const [isLocationHintDismissed, setIsLocationHintDismissed] = useState<boolean>(false);
+  const hasAutoCenteredRef = useRef<boolean>(false);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
   }, []);
+
+  // 初回の現在地取得時・おさんぽ開始時に自動で現在地へ地図を合わせる
+  useEffect(() => {
+    if (userPos && !hasAutoCenteredRef.current) {
+      hasAutoCenteredRef.current = true;
+      moveMapTo(userPos, 16);
+    }
+  }, [userPos, moveMapTo]);
+
+  // 「いまのばしょ」ボタン押下時：現在地へ移動、未取得なら再取得を試みる
+  const handleLocateMe = useCallback(() => {
+    setIsLocationHintDismissed(false);
+    if (userPos) {
+      moveMapTo(userPos, 16);
+      showToast('📍 いまの ばしょに いどうしたよ！');
+      if (!isSimulating) {
+        requestCurrentLocation();
+      }
+    } else {
+      showToast('📍 いまの ばしょを さがしているよ...');
+      requestCurrentLocation((pos) => {
+        moveMapTo(pos, 16);
+        showToast('📍 いまの ばしょを みつけたよ！');
+      });
+    }
+  }, [userPos, isSimulating, moveMapTo, showToast, requestCurrentLocation]);
 
   // 🎨 テーマ切り替えハンドラー
   const handleSetTheme = useCallback((newTheme: AppTheme) => {
@@ -771,23 +812,29 @@ function App() {
   // 現在地アイコン生成
   const currentLocationIcon = useMemo(() => {
     const currentAvatar = AVATAR_OPTIONS.find(a => a.id === avatar) || AVATAR_OPTIONS[0];
-    const rotateStyle = heading !== null ? `transform: rotate(${heading}deg);` : '';
-    const movingClass = isMoving ? 'walking-animation' : '';
+    const headingArrowHtml = heading !== null
+      ? `<div class="user-heading-ring" style="transform: rotate(${heading}deg);"><div class="user-heading-arrow"></div></div>`
+      : '';
+    const movingClass = isMoving
+      ? (currentAvatar.type === 'walk' ? 'is-moving-walk' : 'is-moving-vehicle')
+      : '';
 
     return L.divIcon({
-      className: 'current-user-icon',
+      className: 'user-location-icon',
       html: `
-        <div style="position: relative; display: flex; flex-direction: column; align-items: center;">
-          <div style="position: absolute; top: -18px; background: ${currentAvatar.color}; color: white; font-size: 10px; font-weight: bold; padding: 1px 6px; border-radius: 10px; border: 2px solid white; white-space: nowrap; box-shadow: 0 2px 4px rgba(0,0,0,0.3);">
+        <div class="user-location-container">
+          <div class="user-location-pulse" style="background-color: ${currentAvatar.color}40;"></div>
+          ${headingArrowHtml}
+          <div style="position: absolute; top: -20px; background: ${currentAvatar.color}; color: white; font-size: 10px; font-weight: bold; padding: 1px 6px; border-radius: 10px; border: 2px solid white; white-space: nowrap; box-shadow: 0 2px 4px rgba(0,0,0,0.3); z-index: 3;">
             いまここ
           </div>
-          <div class="${movingClass}" style="background: white; border: 3px solid ${currentAvatar.color}; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.35); ${rotateStyle}">
+          <div class="user-location-dot ${movingClass}" style="background: white; border: 3px solid ${currentAvatar.color};">
             ${currentAvatar.emoji}
           </div>
         </div>
       `,
-      iconSize: [38, 48],
-      iconAnchor: [19, 48]
+      iconSize: [44, 44],
+      iconAnchor: [22, 22]
     });
   }, [avatar, heading, isMoving]);
 
@@ -1705,7 +1752,7 @@ function App() {
               bounds={WORLD_BOUNDS}
             />
 
-            <MapUpdater center={mapCenter} zoom={zoomLevel} />
+            <MapUpdater center={mapCenter} zoom={zoomLevel} trigger={mapMoveTrigger} />
             <MapResizer trigger={mobileTab} />
             <MapClickHandler onMapClick={handleMapClick} />
 
@@ -1758,9 +1805,21 @@ function App() {
               />
             )}
 
-            {/* 現在地ピン */}
+            {/* 現在地精度サークル & 現在地ピン */}
+            {userPos && accuracy && accuracy > 0 && (
+              <Circle
+                center={userPos}
+                radius={Math.min(accuracy, 300)}
+                pathOptions={{
+                  color: '#3498DB',
+                  weight: 1.5,
+                  fillColor: '#3498DB',
+                  fillOpacity: 0.12
+                }}
+              />
+            )}
             {userPos && (
-              <Marker position={userPos} icon={currentLocationIcon}>
+              <Marker position={userPos} icon={currentLocationIcon} zIndexOffset={1000}>
                 <Popup>
                   <div style={{ textAlign: 'center' }}>
                     <strong>📍 いまいるばしょ</strong>
@@ -2074,23 +2133,90 @@ function App() {
             </div>
           )}
 
+          {/* 🧭 現在地が取得できない時の案内バナー */}
+          {!userPos && locationError && !isSimulating && !isLocationHintDismissed && (
+            <div
+              role="status"
+              style={{
+                position: 'absolute',
+                top: '12px',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 1000,
+                background: 'rgba(255, 255, 255, 0.96)',
+                border: '2px solid #E67E22',
+                borderRadius: '16px',
+                padding: '0.45rem 0.8rem',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.18)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                maxWidth: 'calc(100% - 24px)',
+                fontSize: '0.78rem',
+                color: '#2C3E50',
+                fontWeight: 'bold'
+              }}
+            >
+              <span>📍 いまの ばしょが わかりません（{locationError}）</span>
+              <button
+                type="button"
+                onClick={handleLocateMe}
+                style={{
+                  background: '#3498DB',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '12px',
+                  padding: '0.25rem 0.6rem',
+                  fontSize: '0.74rem',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                🔄 もういちど
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsLocationHintDismissed(true)}
+                aria-label="位置情報案内をとじる"
+                style={{
+                  background: '#ECEFF1',
+                  color: '#546E7A',
+                  border: 'none',
+                  borderRadius: '50%',
+                  width: '22px',
+                  height: '22px',
+                  fontSize: '0.7rem',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           {/* クイック操作ボタン */}
           <div className="map-quick-actions">
-            {userPos && (
-              <button
-                className="map-quick-btn"
-                onClick={() => { setMapCenter(userPos); setZoomLevel(16); }}
-                title="いまのばしょに移動"
-                style={{ border: '2px solid #3498DB' }}
-              >
-                📍
-              </button>
-            )}
+            <button
+              type="button"
+              className="map-quick-btn"
+              onClick={handleLocateMe}
+              title={userPos ? 'いまのばしょに移動' : 'いまのばしょをさがす'}
+              aria-label={userPos ? 'いまのばしょに移動' : 'いまのばしょをさがす'}
+              style={{
+                border: userPos ? '2px solid #3498DB' : '2px solid #E67E22',
+                background: userPos ? '#EBF5FB' : 'white'
+              }}
+            >
+              📍
+            </button>
 
             {homePos && (
               <button
                 className="map-quick-btn"
-                onClick={() => { setMapCenter(homePos); setZoomLevel(16); }}
+                onClick={() => moveMapTo(homePos, 16)}
                 title="いつものばしょ（自宅）に移動"
                 style={{ border: '2px solid #2C3E50' }}
               >
@@ -2100,7 +2226,7 @@ function App() {
 
             <button
               className="map-quick-btn"
-              onClick={() => { setMapCenter(TENDO_POS); setZoomLevel(15); }}
+              onClick={() => moveMapTo(TENDO_POS, 15)}
               title="天童市役所に移動"
               style={{ border: '2px solid #FF6B6B' }}
             >

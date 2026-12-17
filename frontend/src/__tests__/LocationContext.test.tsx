@@ -417,4 +417,113 @@ describe('LocationContext (位置情報・アバター管理・追跡機能)', (
       expect(result.current.isMoving).toBe(false);
     });
   });
+
+  // ==========================================
+  // 8. requestCurrentLocation - 現在地再取得とフォールバック
+  // ==========================================
+  describe('requestCurrentLocation - 現在地再取得と低精度フォールバック', () => {
+    it('requestCurrentLocation で getCurrentPosition が呼ばれ、取得成功時に userPos とコールバックが更新されること', () => {
+      const mockWatchPosition = vi.fn().mockReturnValue(555);
+      const mockClearWatch = vi.fn();
+      const mockGetCurrentPosition = vi.fn((success: PositionCallback) => {
+        success({
+          coords: {
+            latitude: 38.3596,
+            longitude: 140.3782,
+            accuracy: 12,
+            altitude: null,
+            altitudeAccuracy: null,
+            heading: null,
+            speed: null,
+            toJSON: () => ({}),
+          },
+          timestamp: 1700000000000,
+          toJSON: () => ({}),
+        });
+      });
+
+      Object.defineProperty(globalThis.navigator, 'geolocation', {
+        value: {
+          watchPosition: mockWatchPosition,
+          clearWatch: mockClearWatch,
+          getCurrentPosition: mockGetCurrentPosition,
+        },
+        writable: true,
+        configurable: true,
+      });
+
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <LocationProvider>{children}</LocationProvider>
+      );
+      const { result } = renderHook(() => useLocation(), { wrapper });
+      const onLocated = vi.fn();
+
+      act(() => {
+        result.current.requestCurrentLocation(onLocated);
+      });
+
+      expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
+      expect(result.current.userPos).toEqual([38.3596, 140.3782]);
+      expect(onLocated).toHaveBeenCalledWith([38.3596, 140.3782]);
+      expect(result.current.error).toBeNull();
+    });
+
+    it('高精度の取得が TIMEOUT した場合は enableHighAccuracy: false でフォールバック再取得すること', () => {
+      const mockWatchPosition = vi.fn().mockReturnValue(777);
+      const mockClearWatch = vi.fn();
+      const mockGetCurrentPosition = vi
+        .fn()
+        .mockImplementationOnce((_success: PositionCallback, error?: PositionErrorCallback) => {
+          error?.({
+            code: 3,
+            message: 'Timeout',
+            PERMISSION_DENIED: 1,
+            POSITION_UNAVAILABLE: 2,
+            TIMEOUT: 3,
+          });
+        })
+        .mockImplementationOnce((success: PositionCallback) => {
+          success({
+            coords: {
+              latitude: 38.36,
+              longitude: 140.38,
+              accuracy: 80,
+              altitude: null,
+              altitudeAccuracy: null,
+              heading: null,
+              speed: null,
+              toJSON: () => ({}),
+            },
+            timestamp: 1700000001000,
+            toJSON: () => ({}),
+          });
+        });
+
+      Object.defineProperty(globalThis.navigator, 'geolocation', {
+        value: {
+          watchPosition: mockWatchPosition,
+          clearWatch: mockClearWatch,
+          getCurrentPosition: mockGetCurrentPosition,
+        },
+        writable: true,
+        configurable: true,
+      });
+
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <LocationProvider>{children}</LocationProvider>
+      );
+      const { result } = renderHook(() => useLocation(), { wrapper });
+      const onLocated = vi.fn();
+
+      act(() => {
+        result.current.requestCurrentLocation(onLocated);
+      });
+
+      expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+      expect(mockGetCurrentPosition.mock.calls[1][2]).toMatchObject({ enableHighAccuracy: false });
+      expect(result.current.userPos).toEqual([38.36, 140.38]);
+      expect(onLocated).toHaveBeenCalledWith([38.36, 140.38]);
+      expect(result.current.error).toBeNull();
+    });
+  });
 });

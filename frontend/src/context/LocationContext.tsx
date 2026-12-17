@@ -43,6 +43,7 @@ export interface LocationContextType {
   toggleSimulation: () => void;
   startTracking: () => void;
   stopTracking: () => void;
+  requestCurrentLocation: (onLocated?: (pos: [number, number]) => void) => void;
   clearHistory: () => void;
 }
 
@@ -85,6 +86,7 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [locationHistory, setLocationHistory] = useState<LocationPoint[]>([]);
   const [error, setError] = useState<string | null>(null);
   const watchIdRef = useRef<number | null>(null);
+  const fallbackTriedRef = useRef<boolean>(false);
   
   // アバター選択 (ローカルストレージに安全に保存)
   const [avatar, setAvatarState] = useState<string>(getStoredAvatar);
@@ -138,6 +140,7 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
 
     setAccuracy(acc);
     setError(null);
+    fallbackTriedRef.current = false;
 
     setLocationHistory(prev => {
       if (prev.length > 0) {
@@ -160,7 +163,28 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
     }
     setError(msg);
     console.warn("Geolocation watch error:", err);
-  }, []);
+
+    if (
+      (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE) &&
+      !fallbackTriedRef.current &&
+      typeof window !== 'undefined' &&
+      'geolocation' in navigator &&
+      typeof navigator.geolocation.getCurrentPosition === 'function'
+    ) {
+      fallbackTriedRef.current = true;
+      navigator.geolocation.getCurrentPosition(
+        handlePositionSuccess,
+        () => {
+          // 低精度フォールバック失敗時は元のエラーメッセージを維持
+        },
+        {
+          enableHighAccuracy: false,
+          timeout: 15000,
+          maximumAge: 60000
+        }
+      );
+    }
+  }, [handlePositionSuccess]);
 
   const startTracking = useCallback(() => {
     if (typeof window === 'undefined' || !('geolocation' in navigator)) {
@@ -197,6 +221,53 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
     }
     setIsTracking(false);
   }, []);
+
+  const requestCurrentLocation = useCallback((onLocated?: (pos: [number, number]) => void) => {
+    if (typeof window === 'undefined' || !('geolocation' in navigator)) {
+      setError('お使いのブラウザは位置情報(Geolocation)に対応していません');
+      return;
+    }
+
+    setError(null);
+    fallbackTriedRef.current = false;
+
+    if (watchIdRef.current !== null && typeof navigator.geolocation.clearWatch === 'function') {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    startTracking();
+
+    if (typeof navigator.geolocation.getCurrentPosition === 'function') {
+      const onFirstFix = (position: GeolocationPosition) => {
+        handlePositionSuccess(position);
+        onLocated?.([position.coords.latitude, position.coords.longitude]);
+      };
+
+      navigator.geolocation.getCurrentPosition(
+        onFirstFix,
+        (err) => {
+          if (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE) {
+            navigator.geolocation.getCurrentPosition(
+              onFirstFix,
+              handlePositionError,
+              {
+                enableHighAccuracy: false,
+                timeout: 15000,
+                maximumAge: 60000
+              }
+            );
+          } else {
+            handlePositionError(err);
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 8000,
+          maximumAge: 10000
+        }
+      );
+    }
+  }, [startTracking, handlePositionSuccess, handlePositionError]);
 
   const clearHistory = useCallback(() => {
     setLocationHistory([]);
@@ -307,6 +378,7 @@ export const LocationProvider: React.FC<{ children: ReactNode }> = ({ children }
         toggleSimulation,
         startTracking,
         stopTracking,
+        requestCurrentLocation,
         clearHistory
       }}
     >
@@ -332,6 +404,7 @@ export const useLocation = (): LocationContextType => {
       toggleSimulation: () => {},
       startTracking: () => {},
       stopTracking: () => {},
+      requestCurrentLocation: () => {},
       clearHistory: () => {}
     };
   }
