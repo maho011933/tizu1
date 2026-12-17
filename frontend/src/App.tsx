@@ -112,7 +112,9 @@ function App() {
   const [commentInputs, setCommentInputs] = useState<Record<number, string>>({});
 
   // AIあんぜんアドバイス
-  const [aiAdviceMap, setAiAdviceMap] = useState<Record<number, { advice: string; loading: boolean }>>({});
+  const [aiAdviceMap, setAiAdviceMap] = useState<
+    Record<number, { advice: string; forAdults?: string; actionPoints?: string[]; loading: boolean }>
+  >({});
 
   // 避難所 / AED 案内ルート
   const [guideRoute, setGuideRoute] = useState<{ target: EnhancedHazard; polyline: [number, number][] } | null>(null);
@@ -420,6 +422,7 @@ function App() {
       [h.id]: { advice: '', loading: true }
     }));
 
+    const fallbackText = '気をつけて通りましょう。周りをよく見て、あぶないときは むりに ちかづかないでね！';
     try {
       const res = await fetch(`${API_BASE}/api/ai/advice`, {
         method: 'POST',
@@ -432,21 +435,26 @@ function App() {
       });
       if (res.ok) {
         const data = await res.json();
-        const adviceText = data.forKids || data.advice || '気をつけて通りましょう。周りをよく見てね！';
+        const adviceText = data.forKids || data.advice || fallbackText;
         setAiAdviceMap(prev => ({
           ...prev,
-          [h.id]: { advice: adviceText, loading: false }
+          [h.id]: {
+            advice: adviceText,
+            forAdults: typeof data.forAdults === 'string' ? data.forAdults : undefined,
+            actionPoints: Array.isArray(data.actionPoints) ? data.actionPoints : undefined,
+            loading: false
+          }
         }));
       } else {
         setAiAdviceMap(prev => ({
           ...prev,
-          [h.id]: { advice: '気をつけて通りましょう。周りをよく見てね！', loading: false }
+          [h.id]: { advice: fallbackText, loading: false }
         }));
       }
     } catch {
       setAiAdviceMap(prev => ({
         ...prev,
-        [h.id]: { advice: '気をつけて通りましょう。周りをよく見てね！', loading: false }
+        [h.id]: { advice: fallbackText, loading: false }
       }));
     }
   };
@@ -1243,9 +1251,46 @@ function App() {
                       {/* AIあんぜんアドバイス */}
                       <div style={{ marginTop: '0.6rem', borderTop: '1px dashed #E0E0E0', paddingTop: '0.4rem' }}>
                         {adviceState?.advice ? (
-                          <div style={{ background: '#E8F8F5', padding: '0.5rem', borderRadius: '8px', fontSize: '0.85rem', color: '#16A085' }}>
-                            <strong>🤖 AIあんぜんアドバイス:</strong>
-                            <p style={{ margin: '0.2rem 0 0 0' }}>{adviceState.advice}</p>
+                          <div style={{
+                            background: '#E8F8F5',
+                            padding: '0.6rem',
+                            borderRadius: '8px',
+                            fontSize: '0.84rem',
+                            color: '#117864',
+                            lineHeight: 1.5,
+                            maxHeight: '220px',
+                            overflowY: 'auto'
+                          }}>
+                            <div>
+                              <strong>🤖 AIあんぜんアドバイス:</strong>
+                              <p style={{ margin: '0.25rem 0 0 0', color: '#1B4F72' }}>{adviceState.advice}</p>
+                            </div>
+
+                            {adviceState.actionPoints && adviceState.actionPoints.length > 0 && (
+                              <div style={{ marginTop: '0.45rem', paddingTop: '0.35rem', borderTop: '1px dashed #A3E4D7' }}>
+                                <strong>📋 きをつけるポイント:</strong>
+                                <ul style={{ margin: '0.2rem 0 0 1.1rem', padding: 0, color: '#0E6251' }}>
+                                  {adviceState.actionPoints.map((pt, idx) => (
+                                    <li key={idx} style={{ marginBottom: '0.15rem' }}>{pt}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            {adviceState.forAdults && (
+                              <div style={{
+                                marginTop: '0.45rem',
+                                padding: '0.4rem 0.5rem',
+                                background: '#FFFFFF',
+                                borderRadius: '6px',
+                                border: '1px solid #D1F2EB',
+                                fontSize: '0.78rem',
+                                color: '#2C3E50'
+                              }}>
+                                <strong>👨‍👩‍👧 おとな・ほごしゃの ひとへ:</strong>
+                                <p style={{ margin: '0.2rem 0 0 0' }}>{adviceState.forAdults}</p>
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <button
