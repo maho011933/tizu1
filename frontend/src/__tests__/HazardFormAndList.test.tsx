@@ -6,8 +6,19 @@ import type { Hazard } from '../types';
 
 // Mock react-leaflet components
 vi.mock('react-leaflet', () => ({
-  MapContainer: ({ children }: { children?: React.ReactNode }) => <div data-testid="map-container">{children}</div>,
-  TileLayer: () => <div data-testid="tile-layer" />,
+  MapContainer: ({ children, minZoom, maxBoundsViscosity, worldCopyJump }: { children?: React.ReactNode; minZoom?: number; maxBoundsViscosity?: number; worldCopyJump?: boolean }) => (
+    <div
+      data-testid="map-container"
+      data-min-zoom={minZoom}
+      data-max-bounds-viscosity={maxBoundsViscosity}
+      data-world-copy-jump={String(worldCopyJump)}
+    >
+      {children}
+    </div>
+  ),
+  TileLayer: ({ noWrap }: { noWrap?: boolean }) => (
+    <div data-testid="tile-layer" data-no-wrap={String(noWrap)} />
+  ),
   Marker: ({ children, position, icon, eventHandlers }: { children?: React.ReactNode; position?: unknown; icon?: { options?: { className?: string } }; eventHandlers?: { click?: () => void } }) => (
     <div 
       data-testid="map-marker" 
@@ -238,9 +249,29 @@ describe('Hazard Form & Map Interaction Tests (投稿フォーム・リスト動
   it('カテゴリ選択のドロップダウンで「ぼうはん・ふしんしゃ 👮」などを選択できること', async () => {
     render(<App />);
 
+    await waitFor(() => {
+      expect(screen.getAllByText('みちが せまくて くるまが あぶない').length).toBeGreaterThan(0);
+    });
+
     const select = screen.getByLabelText('なにが あぶない？') as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'Crime' } });
 
     expect(select.value).toBe('Crime');
+  });
+
+  it('世界地図が横に繰り返されないよう1枚表示の設定（noWrap / 境界制限 / minZoom）が適用されていること', async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('map-container')).toBeInTheDocument();
+    });
+
+    const mapContainer = screen.getByTestId('map-container');
+    const tileLayer = screen.getByTestId('tile-layer');
+
+    expect(tileLayer).toHaveAttribute('data-no-wrap', 'true');
+    expect(mapContainer).toHaveAttribute('data-min-zoom', '2');
+    expect(mapContainer).toHaveAttribute('data-max-bounds-viscosity', '1');
+    expect(mapContainer).toHaveAttribute('data-world-copy-jump', 'false');
   });
 });

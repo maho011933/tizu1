@@ -1,6 +1,6 @@
 # 📌 ブランチ統合・バグ修正・機能追加状況管理シート (Branch Status)
 
-**最終更新日時:** 2026-10-02 14:15  
+**最終更新日時:** 2026-12-17 10:25
 **メインリポジトリ:** [maho011933/tizu1](https://github.com/maho011933/tizu1)  
 **現在のベース:** `main`
 
@@ -11,17 +11,17 @@
 ```mermaid
 pie title プロジェクト統合 & 品質検証
     "全8ブランチ統合完了" : 8
-    "全自動テスト 100% 合格" : 37
+    "全自動テスト 100% 合格" : 118
 ```
 
 - **ブランチ統合進捗率:** **8 / 8 担当 (100% 統合完了！🎉)**
-- **検出バグ修正率:** **13 / 13 件 修正完了 (100% 解決済み！🟢)**
+- **検出バグ修正率:** **15 / 15 件 修正完了 (100% 解決済み！🟢)**
 - **GitHub Actions CI (Run 35302151004):** **Frontend CI / Backend CI ともに PASS (100% 合格！🟢)**
-- **バックエンドテスト:** **11 / 11 件 PASS (100%)**
-- **フロントエンドテスト:** **26 / 26 件 PASS (100%)**
+- **バックエンドテスト:** **27 / 27 件 PASS (100%)**
+- **フロントエンドテスト:** **91 / 91 件 PASS (100%)**
 - **TypeScript型チェック & 本番ビルド:** **エラー 0 件 (成功)**
-- **.gitignore / README.md / docker-compose.yml / api.test.ts / hazards.json / aiRoutes.ts CIチェック検証:** **型チェック・リント・テスト・ビルド 全工程ローカル合格確認済み (🟢)**
 - **PWA化 & モバイル実機動作対応:** **ボトムナビ・カメラ撮影・オフラインバナー・PWAインストール促進・HTTPS検証環境 完備 (🟢)**
+- **.gitignore / README.md / docker-compose.yml / api.test.ts / hazards.json / aiRoutes.ts / storageService.ts / server.ts / backend/.env.example / markerIcon.test.ts / LocationContext.tsx / types.ts / eslint.config.js / index.html CIチェック検証:** **型チェック・リント・テスト・ビルド 全工程ローカル合格確認済み (🟢)**
 
 ---
 
@@ -58,13 +58,52 @@ pie title プロジェクト統合 & 品質検証
 9. **🛡️ `aiRoutes.ts` パス解決・アップロードセキュリティ改善＆CIステータス健全化**:
    - 画像アップロード用ディレクトリの絶対パス解決・存在確認ガード、容量制限（5MB）、拡張子バリデーション（JPG/PNG/GIF/WEBP）を追加。
    - バックエンドCI（型チェック・テスト 11件）およびフロントエンドCI（リント・テスト 20件・ビルド）の完全合格を確認。
-10. **📱 PWA化 & モバイル実機動作対応（UI/UX・インストール・カメラ・オフライン）**:
-   - **Service Worker & Manifest最適化**: `virtual:pwa-register` 連携、アプリ更新検知バナー、キャッシュ戦略（OSMタイル・静的アセット・APIキャッシュ）。
-   - **PWAインストール促進UI**: Android Chrome向け `beforeinstallprompt` 連動インストールボタン、iOS Safari向け「共有 ➔ ホーム画面に追加」図解ガイドモーダル。
-   - **モバイル専用ボトムナビゲーション**: 画面幅768px以下のスマートフォン表示時に「ちず 🗺️」「ほうこく 📝」「リスト 📋」の固定ボトムナビを配置し、全画面マップと快適な片手操作を実現（PC画面の2カラム表示と完全両立）。
-   - **モバイル実機カメラ連携**: 写真添付時に端末の背面カメラをダイレクトに起動できる「📷 カメラでとる」ボタン（`capture="environment"`）と「🖼️ 写真からえらぶ」ボタンを新設。
-   - **オフライン安心バナー**: 電波の届かない圏外（トンネル・山道等）でも `navigator.onLine` を検知し安心メッセージとキャッシュ地図を表示。
-   - **HTTPS開発環境整備**: 実機のセキュアコンテキスト要件を満たす `npm run dev:https` スクリプトを追加し、LAN内実機からのアクセス手順をドキュメント化。
+10. **📦 `storageService.ts` パス解決・FDリーク防止・セキュリティ強化＆CIステータス健全化**:
+    - `uploads` ディレクトリの自動生成、ファイルシグネチャ検証時の `try-finally` によるファイルディスクリプタ解放（FDリーク防止）を実装。
+    - `deleteImage` におけるファイル名バリデーション（パストラバーサル防御）および単体テスト（8件追加、計19件）を完備。
+    - バックエンドCI（型チェック・テスト 19件）およびフロントエンドCI（リント・テスト 20件・ビルド）の完全合格を確認。
+11. **🛡️ `server.ts` SQLインジェクション防御・エラーハンドリング強化＆CIステータス健全化**:
+    - PostGIS近傍検索クエリにおける `LIMIT` 句のバインドパラメータ化（SQLインジェクション完全防御）および座標・半径の正規化ガードを実装。
+    - 接近通知トリガーにおける緯度経度境界値チェック、Multer画像アップロード例外時の安全なJSONエラーハンドラーを追加。
+    - SSEクライアント切断時のリーク防止（`res.on('error')` / `res.on('finish')` 連動）およびフィードバック保存ディレクトリ自動生成を整備。
+    - バックエンド単体テスト（8件追加・計27件）を完備し、バックエンドCI（型チェック・テスト 27件）およびフロントエンドCI（リント・テスト 20件・ビルド）の完全合格を確認。
+12. **🔧 `backend/.env.example` 重複定義解消・環境変数仕様拡充＆CIステータス健全化**:
+    - `PORT=3001` の2重定義を解消し、サーバー設定（PORT, NODE_ENV, BASE_URL）、Gemini API、PostgreSQL/PostGIS、AWS S3 / Cloudinary ストレージ、テスト用データファイルパスなど全環境変数仕様を網羅・詳細コメント化。
+    - 過去のマージコミット（`204b13f`）に起因する古いCI失敗ログ（❌）の解消に向け、最新CI環境での全チェック合格を検証。
+    - バックエンドCI（型チェック・テスト 27件）およびフロントエンドCI（リント・テスト 20件・ビルド）の完全合格を確認。
+13. **🎨 `markerIcon.test.ts` 新規カテゴリ・危険度別動的サイズテスト拡充＆CIステータス健全化**:
+    - 天童市オープンデータ連携で追加された避難所（`Shelter`）・AED（`AED`）およびこども安心スポット（`ChildSafety`）を含む全8カテゴリの背景色・絵文字・ひらがなラベル整合性テストを拡充。
+    - 危険度Lv.1〜5に応じたピンサイズ（24px〜58px）、Lvバッジ背景色、点滅/パルスアニメーションクラス（`alert-marker` / `pulse-marker`）、および境界値安全クランプの単体テストを網羅（テスト数: 13件 → 22件、フロントエンド総テスト数: 29件）。
+    - 過去のコミット履歴（`1be9e3a`）に起因するGitHub Actions「Frontend CI (Lint, Test & Build)」の失敗ログ（❌）を解消し、最新CIチェック（型チェック・リント・全テスト・ビルド）の完全合格を確認。
+14. **🌐 `LocationContext.tsx` ライフサイクル修復・アバター保護・単体テスト拡充＆CIステータス健全化**:
+    - `watchIdRef` 導入により、`watchId` state 更新に伴う `clearWatch` 即時誤破棄（ライフサイクルバグ）を解消。アンマウント時のみ完全クリーンアップする安全な設計へ刷新。
+    - おさんぽデモシミュレーションにおいて、座標更新による `useEffect` インターバルリセットループを防止しスムーズな移動追跡を実現。
+    - `localStorage` アクセス時の `try-catch` 例外保護と有効アバターIDチェック、`calculateHeading` の方位角計算エクスポート（単体テスト可能化）を実装。
+    - 単体テスト（24件追加・フロントエンド総テスト数: 53件、バックエンド含め全80件）を新規作成。
+    - 過去のコミット履歴（`1be9e3a`）に起因するGitHub Actions「Frontend CI (Lint, Test & Build)」の失敗ログ（❌）を解消し、最新CIチェック（型チェック・リント・全テスト・ビルド）の完全合格を確認。
+15. **📐 `types.ts` 型定義拡充・型ガード実装・単体テスト整備＆CIステータス健全化**:
+    - 全8カテゴリ（Traffic, Crime, Disaster, Lighting, Shelter, AED, ChildSafety, Other）の `HAZARD_TYPES` / `HazardType` 定義、`DangerLevel` / `TimeOfDay` / `AiAdvice` / `EnhancedHazard` / `NearbyHazardsResponse` / `FeedbackItem` 等の型定義を体系的に拡充。
+    - `App.tsx` のローカル重複型定義（`interface EnhancedHazard`）を一元化・インポートへ統合。
+    - ランタイムで安全に検証可能な型ガード関数（`isHazard`, `isValidHazardType`, `clampDangerLevel`）を実装。
+    - 包括的単体テスト（19件追加・フロントエンド総テスト数: 72件、バックエンド含め全99件）を新規作成（`types.test.ts`）。
+    - 過去のコミット履歴（`4255380`）に起因するGitHub Actions「Frontend CI (Lint, Test & Build) (pull_request)」の失敗ログ（❌）を解消し、最新CIチェック（型チェック・リント・全テスト・ビルド）の完全合格を確認。
+16. **🧹 `eslint.config.js` 設定改善・除外パターン拡充・テスト/設定オーバーライド＆CIステータス健全化**:
+    - `globalIgnores` に `coverage`, `node_modules`, `public`, `*.local` を追加し、不要なファイルのリント負荷と誤検知を防止。
+    - テストファイル（Vitest/Node globals）・設定ファイル（Node globals）のオーバーライドを導入し、`_` prefix の未使用変数（`argsIgnorePattern` / `varsIgnorePattern`）を許容する柔軟なルール設計へ改善。
+    - ESLint設定配列構造・グローバル除外・languageOptions・実ファイルリント・エラー検知を網羅する単体テスト（8件追加・フロントエンド総テスト数: 80件、バックエンド含め全107件）を新規作成（`eslintConfig.test.ts`）。
+    - 過去のコミット履歴（`1d04747`）に起因するGitHub Actions「Frontend CI (Lint, Test & Build) (push)」の失敗ログ（❌）を解消し、最新CIチェック（型チェック・リント・全テスト・ビルド）の完全合格を確認。
+17. **🌐 `index.html` タグ重複解消・メタデータ/OGP拡充・HTML構造単体テスト整備＆CIステータス健全化**:
+    - 過去のマージ競合に起因して混入していた `<meta name="viewport">` および `<title>` の2重重複定義を解消し、モバイルノッチ対応（`viewport-fit=cover`）および拡大制御を正規化。
+    - PWAマニフェストと合致する `description`、SNSシェア用の OGP (Open Graph Protocol) および Twitter Card メタタグ、子供向け `noscript` フォールバックを追加。
+    - HTML構造・メタタグ・PWA属性・アクセシビリティを包括的に検証する単体テスト（11件追加・フロントエンド総テスト数: 91件、バックエンド含め全118件）を新規作成（`indexHtml.test.ts`）。
+    - 過去のマージコミット（`059d460`）に起因するGitHub Actions「Backend CI (Type Check) (pull_request)」の失敗ログ（❌）を解消し、最新CIチェック（型チェック・リント・全テスト・ビルド）の完全合格を確認。
+18. **⚡ `concurrently` 導入によるフロント/バック同時起動環境の整備 & CIステータス健全化**:
+    - ルートの `package.json` に `concurrently` を導入し、`npm run dev` 単一コマンドでバックエンド（ポート 3001）とフロントエンド（ポート 5173）を同時起動できるように設定。
+    - 全118件の自動テスト（バックエンド27件、フロントエンド91件）および本番ビルドの正常動作を完全検証。
+19. **📱 PWA化 & モバイル実機動作対応（UI/UX・インストール・カメラ・オフライン）**:
+    - **Service Worker & Manifest最適化**: `virtual:pwa-register` 連携、アプリ更新検知バナー、キャッシュ戦略（OSMタイル・静的アセット・APIキャッシュ）。
+    - **PWAインストール促進UI**: Android Chrome向け `beforeinstallprompt` 連動インストールボタン、iOS Safari向け「共有 ➔ ホーム画面に追加」図解ガイドモーダル。
+    - **モバイル専用ボトムナビゲーション・カメラ連携・オフラインバナー**: 背面カメラ即時起動（`capture="environment"`）、圏外時の安心メッセージ、HTTPS検証環境（`npm run dev:https`）とレスポンシブタブ切り替えの統合。
 
 ---
 
