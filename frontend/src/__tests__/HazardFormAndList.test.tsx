@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type React from 'react';
 import App from '../App';
+import { LocationProvider } from '../context/LocationContext';
 import type { Hazard } from '../types';
 
 // Mock react-leaflet components
@@ -61,6 +62,9 @@ describe('Hazard Form & Map Interaction Tests (投稿フォーム・リスト動
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) => store[key] || null);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key, val) => {
       store[key] = val;
+    });
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation((key) => {
+      delete store[key];
     });
 
     // Mock fetch
@@ -246,5 +250,59 @@ describe('Hazard Form & Map Interaction Tests (投稿フォーム・リスト動
     fireEvent.change(select, { target: { value: 'Crime' } });
 
     expect(select.value).toBe('Crime');
+  });
+
+  it('自宅ピンの「🗑️ いつものばしょを とりけす」を押すと登録が取り消され、自宅ピンと移動ボタンが消えること', async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('🏠 いつものばしょ（じたく）')).toBeInTheDocument();
+    });
+
+    expect(screen.getByTitle('いつものばしょ（自宅）に移動')).toBeInTheDocument();
+
+    const clearBtn = screen.getByRole('button', { name: '🗑️ いつものばしょを とりけす' });
+    fireEvent.click(clearBtn);
+
+    expect(localStorage.removeItem).toHaveBeenCalledWith('homePos');
+    expect(screen.queryByText('🏠 いつものばしょ（じたく）')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('いつものばしょ（自宅）に移動')).not.toBeInTheDocument();
+    expect(screen.getByText('🏠 いつものばしょを とりけしたよ！')).toBeInTheDocument();
+  });
+
+  it('現在地から「いつものばしょ」を登録した直後でも、ポップアップから取り消せること', async () => {
+    localStorage.removeItem('homePos');
+
+    render(
+      <LocationProvider>
+        <App />
+      </LocationProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('みちが せまくて くるまが あぶない').length).toBeGreaterThan(0);
+    });
+
+    // おさんぽ体験を開始して現在地ピンを表示
+    fireEvent.click(screen.getByRole('button', { name: '🚶 おさんぽ体験' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '🏠 ここを「いつものばしょ」にする' })).toBeInTheDocument();
+    });
+
+    // いったん「いつものばしょ」を登録
+    fireEvent.click(screen.getByRole('button', { name: '🏠 ここを「いつものばしょ」にする' }));
+    expect(screen.getByText('✅ いつものばしょに とうろくずみ')).toBeInTheDocument();
+    expect(screen.getByTitle('いつものばしょ（自宅）に移動')).toBeInTheDocument();
+
+    // 現在地ピン側の「とりけす」ボタンで取り消す
+    const clearButtons = screen.getAllByRole('button', { name: '🗑️ いつものばしょを とりけす' });
+    fireEvent.click(clearButtons[0]);
+
+    expect(screen.queryByTitle('いつものばしょ（自宅）に移動')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '🏠 ここを「いつものばしょ」にする' })).toBeInTheDocument();
+
+    // シミュレーション停止（クリーンアップ）
+    fireEvent.click(screen.getByRole('button', { name: '🚶 おさんぽ中' }));
   });
 });

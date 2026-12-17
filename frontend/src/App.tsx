@@ -398,6 +398,33 @@ function App() {
     showToast('🏠 いつものばしょ（自宅）を登録したよ！');
   };
 
+  // 自宅をとりけす
+  const clearHome = () => {
+    setHomePos(null);
+    localStorage.removeItem('homePos');
+    showToast('🏠 いつものばしょを とりけしたよ！');
+  };
+
+  const renderClearHomeButton = () => (
+    <button
+      type="button"
+      onClick={clearHome}
+      style={{
+        marginTop: '0.4rem',
+        padding: '0.3rem 0.6rem',
+        background: '#E74C3C',
+        color: 'white',
+        border: 'none',
+        borderRadius: '10px',
+        cursor: 'pointer',
+        fontSize: '0.8rem',
+        fontWeight: 'bold'
+      }}
+    >
+      🗑️ いつものばしょを とりけす
+    </button>
+  );
+
   // マップクリック時の座標選択
   const handleMapClick = (lat: number, lng: number) => {
     setSelectedPos([lat, lng]);
@@ -1562,21 +1589,34 @@ function App() {
                   <div style={{ textAlign: 'center' }}>
                     <strong>📍 いまいるばしょ</strong>
                     <br />
-                    <button
-                      onClick={() => setAsHome(userPos[0], userPos[1])}
-                      style={{
-                        marginTop: '0.4rem',
-                        padding: '0.3rem 0.6rem',
-                        background: '#2C3E50',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '10px',
-                        cursor: 'pointer',
-                        fontSize: '0.8rem'
-                      }}
-                    >
-                      🏠 ここを「いつものばしょ」にする
-                    </button>
+                    {homePos && homePos[0] === userPos[0] && homePos[1] === userPos[1] ? (
+                      <div style={{ marginTop: '0.4rem', fontSize: '0.78rem', color: '#27AE60', fontWeight: 'bold' }}>
+                        ✅ いつものばしょに とうろくずみ
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setAsHome(userPos[0], userPos[1])}
+                        style={{
+                          marginTop: '0.4rem',
+                          padding: '0.3rem 0.6rem',
+                          background: '#2C3E50',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '10px',
+                          cursor: 'pointer',
+                          fontSize: '0.8rem'
+                        }}
+                      >
+                        🏠 ここを「いつものばしょ」にする
+                      </button>
+                    )}
+                    {homePos && (
+                      <>
+                        <br />
+                        {renderClearHomeButton()}
+                      </>
+                    )}
                   </div>
                 </Popup>
               </Marker>
@@ -1588,6 +1628,8 @@ function App() {
                 <Popup>
                   <div style={{ textAlign: 'center' }}>
                     <strong>🏠 いつものばしょ（じたく）</strong>
+                    <br />
+                    {renderClearHomeButton()}
                   </div>
                 </Popup>
               </Marker>
