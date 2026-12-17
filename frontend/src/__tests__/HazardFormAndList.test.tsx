@@ -216,7 +216,7 @@ describe('Hazard Form & Map Interaction Tests (投稿フォーム・リスト動
     expect(screen.getByText('あぶないよ！をおしえる')).toBeInTheDocument();
   });
 
-  it('コメント入力欄にテキストを入力して「おく」ボタンを押すと、コメント追加APIが呼ばれ画面に反映されること', async () => {
+  it('コメント入力欄にテキストを入力して「おくる」ボタンを押すと、コメント追加APIが呼ばれ画面に反映されること', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -227,7 +227,7 @@ describe('Hazard Form & Map Interaction Tests (投稿フォーム・リスト動
     const commentInput = within(card1).getByPlaceholderText('ありがとう！など...');
     fireEvent.change(commentInput, { target: { value: 'あぶないので迂回します！' } });
 
-    const submitBtn = within(card1).getByRole('button', { name: 'おく' });
+    const submitBtn = within(card1).getByRole('button', { name: 'おくる' });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {

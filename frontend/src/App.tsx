@@ -1200,13 +1200,13 @@ function App() {
                         placeholder="ありがとう！など..."
                         value={commentInputs[h.id] || ''}
                         onChange={(e) => setCommentInputs(prev => ({ ...prev, [h.id]: e.target.value }))}
-                        style={{ flex: 1, padding: '0.3rem', fontSize: '0.75rem', borderRadius: '6px', border: '1px solid #DDD' }}
+                        style={{ flex: 1, minWidth: 0, padding: '0.3rem', fontSize: '0.75rem', borderRadius: '6px', border: '1px solid #DDD' }}
                       />
                       <button
                         onClick={() => handleAddComment(h.id)}
-                        style={{ padding: '0.3rem 0.5rem', background: '#3498DB', color: 'white', border: 'none', borderRadius: '6px', fontSize: '0.75rem', cursor: 'pointer' }}
+                        style={{ padding: '0.3rem 0.6rem', background: '#3498DB', color: 'white', border: 'none', borderRadius: '6px', fontSize: '0.75rem', cursor: 'pointer', whiteSpace: 'nowrap' }}
                       >
-                        おく
+                        おくる
                       </button>
                     </div>
 
