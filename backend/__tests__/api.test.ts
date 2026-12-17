@@ -218,8 +218,34 @@ describe('Backend Hazard API Endpoints (バックエンドAPIテスト)', () => 
       expect(res.status).toBe(200);
       expect(res.body).toHaveProperty('advice');
       expect(res.body).toHaveProperty('forKids');
+      expect(res.body).toHaveProperty('forAdults');
       expect(typeof res.body.advice).toBe('string');
-      expect(res.body.advice.length).toBeGreaterThan(0);
+      expect(res.body.advice.length).toBeGreaterThan(20);
+      expect(Array.isArray(res.body.actionPoints)).toBe(true);
+      expect(res.body.actionPoints.length).toBeGreaterThan(0);
+    });
+
+    it('POST /api/ai/advice で場所・種類ごとに異なる詳しいアドバイスが返ること', async () => {
+      const cases = [
+        { description: '【洪水浸水想定区域】倉津川周辺 浸水想定エリア', type: 'Disaster', dangerLevel: 4 },
+        { description: '【土砂災害警戒区域】舞鶴山周辺 土砂災害警戒区域', type: 'Disaster', dangerLevel: 3 },
+        { description: '【指定緊急避難場所】天童市立中部小学校 体育館', type: 'Shelter', dangerLevel: 1 },
+        { description: '【AED設置場所・救急】天童市市民プラザ（パルテ AED）', type: 'AED', dangerLevel: 1 },
+        { description: '【警察・交番】天童警察署 天童駅前交番', type: 'Crime', dangerLevel: 1 }
+      ];
+
+      const responses = await Promise.all(
+        cases.map((payload) => request(app).post('/api/ai/advice').send(payload))
+      );
+
+      for (const res of responses) {
+        expect(res.status).toBe(200);
+        expect(res.body.forKids.length).toBeGreaterThan(40);
+        expect(res.body.forAdults.length).toBeGreaterThan(30);
+      }
+
+      const uniqueAdvices = new Set(responses.map((r) => r.body.forKids));
+      expect(uniqueAdvices.size).toBe(cases.length);
     });
   });
 
