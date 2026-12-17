@@ -22,6 +22,12 @@ L.Marker.prototype.options.icon = DefaultIcon;
 // 天童市役所（初期位置）
 const TENDO_POS: [number, number] = [38.3582, 140.3705];
 
+// 世界地図が横に何個も繰り返されないよう、表示範囲を1周分に制限
+const WORLD_BOUNDS: L.LatLngBoundsExpression = [
+  [-85.05112878, -180],
+  [85.05112878, 180]
+];
+
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
 const resolveImageUrl = (url?: string | null): string => {
@@ -1074,11 +1080,17 @@ function App() {
           <MapContainer
             center={TENDO_POS}
             zoom={zoomLevel}
+            minZoom={2}
+            maxBounds={WORLD_BOUNDS}
+            maxBoundsViscosity={1.0}
+            worldCopyJump={false}
             style={{ height: '100%', width: '100%' }}
           >
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              noWrap={true}
+              bounds={WORLD_BOUNDS}
             />
 
             <MapUpdater center={mapCenter} zoom={zoomLevel} />
