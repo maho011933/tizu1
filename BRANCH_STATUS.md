@@ -18,7 +18,8 @@ pie title プロジェクト統合 & 品質検証
 - **検出バグ修正率:** **15 / 15 件 修正完了 (100% 解決済み！🟢)**
 - **GitHub Actions CI (Run 35302151004):** **Frontend CI / Backend CI ともに PASS (100% 合格！🟢)**
 - **バックエンドテスト:** **27 / 27 件 PASS (100%)**
-- **フロントエンドテスト:** **91 / 91 件 PASS (100%)**
+- **フロントエンドテスト:** **98 / 98 件 PASS (100%)**
+- **総合自動テスト数:** **125 / 125 件 PASS (100% 成功！🟢)**
 - **TypeScript型チェック & 本番ビルド:** **エラー 0 件 (成功)**
 - **PWA化 & モバイル実機動作対応:** **ボトムナビ・カメラ撮影・オフラインバナー・PWAインストール促進・HTTPS検証環境 完備 (🟢)**
 - **.gitignore / README.md / docker-compose.yml / api.test.ts / hazards.json / aiRoutes.ts / storageService.ts / server.ts / backend/.env.example / markerIcon.test.ts / LocationContext.tsx / types.ts / eslint.config.js / index.html CIチェック検証:** **型チェック・リント・テスト・ビルド 全工程ローカル合格確認済み (🟢)**
@@ -104,6 +105,10 @@ pie title プロジェクト統合 & 品質検証
     - **Service Worker & Manifest最適化**: `virtual:pwa-register` 連携、アプリ更新検知バナー、キャッシュ戦略（OSMタイル・静的アセット・APIキャッシュ）。
     - **PWAインストール促進UI**: Android Chrome向け `beforeinstallprompt` 連動インストールボタン、iOS Safari向け「共有 ➔ ホーム画面に追加」図解ガイドモーダル。
     - **モバイル専用ボトムナビゲーション・カメラ連携・オフラインバナー**: 背面カメラ即時起動（`capture="environment"`）、圏外時の安心メッセージ、HTTPS検証環境（`npm run dev:https`）とレスポンシブタブ切り替えの統合。
+20. **🎈 「まほうのおでかけミニアプリ」統合・スマホ表示最適化・いつものばしょ取り消し対応**:
+    - **🎨 3段階テーマ切り替え（あおぞら ☀️ / ゆうやけ 🌅 / よる 🌙）**: ヘッダーのボタンからワンタップで全体のカラーパレット・サイドバーを即時切り替え、設定は `localStorage` に永続化。
+    - **✨ きょうの あんぜん おみくじ・🎒 もちものチェック・💡 しくみ解説・🔊 効果音システム**: 子供向けおでかけサポート機能を統合。
+    - **📱 スマホレスポンシブ表示＆「いつものばしょ」取り消し対応**: モバイル縦/横画面タブ切り替え・自宅ピン/現在地ピンからの登録取り消し機能を追加。
 
 ---
 

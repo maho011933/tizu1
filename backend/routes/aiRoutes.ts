@@ -64,16 +64,21 @@ router.get('/status', (req: Request, res: Response) => {
 /**
  * POST /api/ai/advice
  * 個別の危険情報に対するAI安全アドバイス（子供向け/保護者向け）の生成
- * Body: { description: string, type: string }
+ * Body: { description: string, type: string, dangerLevel?: number }
  */
 router.post('/advice', async (req: Request, res: Response) => {
-  const { description, type } = req.body;
+  const { description, type, dangerLevel } = req.body;
   if (!description || !type) {
     return res.status(400).json({ error: 'description と type は必須項目です。' });
   }
 
+  const parsedLevel =
+    typeof dangerLevel === 'number' && Number.isFinite(dangerLevel)
+      ? Math.min(Math.max(Math.round(dangerLevel), 1), 5)
+      : undefined;
+
   try {
-    const result = await generateSafetyAdvice(description, type);
+    const result = await generateSafetyAdvice(description, type, parsedLevel);
     res.json({
       ...result,
       advice: result.forKids // フロントエンドとの後方互換性

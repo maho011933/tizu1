@@ -1069,3 +1069,50 @@ body {
 }
 
 
+
+
+/* 🎈 まほうのおでかけ・テーマ・おみくじ・チェックリスト スタイル */
+.theme-sunset {
+  --app-header: #FF5722;
+  --app-filter-bg: #FFF3E0;
+  --app-aside-bg: #FFF8F0;
+  --app-accent: #FF5722;
+}
+
+.theme-night {
+  --app-header: #1E293B;
+  --app-filter-bg: #0F172A;
+  --app-aside-bg: #1A2234;
+  --app-accent: #38BDF8;
+}
+
+@keyframes omikuji-bounce {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+.omikuji-active {
+  animation: omikuji-bounce 0.3s ease;
+}
+
+.checklist-progress-bar {
+  transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.check-item-done {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.interactive-hover-btn {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.interactive-hover-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+}
+
+.interactive-hover-btn:active {
+  transform: translateY(1px);
+}

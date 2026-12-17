@@ -26,7 +26,9 @@ export type TimeOfDay = 'morning' | 'noon' | 'evening' | 'night' | string;
 export interface AiAdvice {
   forKids?: string;
   forAdults?: string;
+  actionPoints?: string[];
   advice?: string;
+  isMock?: boolean;
 }
 
 // 危険箇所へのコメント

@@ -7,6 +7,101 @@ import { useLocation, AVATAR_OPTIONS } from './context/LocationContext';
 import { getMarkerIcon, getHomeIcon, typeLabels, typeColors } from './utils/mapUtils';
 import type { EnhancedHazard } from './types';
 import { PwaBanner, PwaInstallButton } from './components/PwaBanner';
+import { soundEffects } from './utils/soundEffects';
+
+// テーマ定義（あおぞら / ゆうやけ / よる）
+export type AppTheme = 'default' | 'sunset' | 'night';
+
+export const THEME_CONFIG: Record<AppTheme, {
+  name: string;
+  emoji: string;
+  headerBg: string;
+  headerColor: string;
+  filterBg: string;
+  filterBorder: string;
+  asideBg: string;
+  cardBg: string;
+  cardBorder: string;
+  textColor: string;
+  subText: string;
+  accent: string;
+  badgeBg: string;
+  badgeText: string;
+}> = {
+  default: {
+    name: 'あおぞら',
+    emoji: '☀️',
+    headerBg: '#FF6B6B',
+    headerColor: '#FFFFFF',
+    filterBg: '#FFF9E6',
+    filterBorder: '#FFE082',
+    asideBg: '#F8F9FA',
+    cardBg: '#FFFFFF',
+    cardBorder: '#E9ECEF',
+    textColor: '#2C3E50',
+    subText: '#7F8C8D',
+    accent: '#FF6B6B',
+    badgeBg: '#ECEFF1',
+    badgeText: '#546E7A'
+  },
+  sunset: {
+    name: 'ゆうやけ',
+    emoji: '🌅',
+    headerBg: '#FF5722',
+    headerColor: '#FFFFFF',
+    filterBg: '#FFF3E0',
+    filterBorder: '#FFB74D',
+    asideBg: '#FFF8F2',
+    cardBg: '#FFFFFF',
+    cardBorder: '#FFE0B2',
+    textColor: '#3E2723',
+    subText: '#8D6E63',
+    accent: '#FF5722',
+    badgeBg: '#FFE0B2',
+    badgeText: '#E65100'
+  },
+  night: {
+    name: 'よる',
+    emoji: '🌙',
+    headerBg: '#1E293B',
+    headerColor: '#F1F5F9',
+    filterBg: '#0F172A',
+    filterBorder: '#334155',
+    asideBg: '#111827',
+    cardBg: '#1F2937',
+    cardBorder: '#374151',
+    textColor: '#F3F4F6',
+    subText: '#9CA3AF',
+    accent: '#38BDF8',
+    badgeBg: '#374151',
+    badgeText: '#93C5FD'
+  }
+};
+
+// きょうの あんぜん おみくじリスト
+export const FORTUNE_LIST = [
+  '🌟 超大吉！ みぎ・ひだりを よく見て わたろう！',
+  '🚗 大吉！ くるまが来ないか 音をよくきこう！',
+  '🌈 大吉！ 明るい みちを 元気に あるこう！',
+  '🍀 吉！ あいさつを 元気よく してみよう！',
+  '✨ 特大吉！ 今日も えがおで 安全にすごせるよ！',
+  '🛡️ 超大吉！ あやしい場所には 近づかないで 安心！'
+];
+
+// もちものチェック項目
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  checked: boolean;
+}
+
+export const INITIAL_CHECKLIST: ChecklistItem[] = [
+  { id: 'water', label: '💧 すいとう（おみず）', checked: false },
+  { id: 'hat', label: '🧢 ぼうし', checked: false },
+  { id: 'buzzer', label: '🔔 ぼうはんブザー', checked: false },
+  { id: 'handkerchief', label: '🩹 ハンカチ・ティッシュ', checked: false },
+  { id: 'map', label: '📱 みんなの安全マップ', checked: true }
+];
 
 // Leaflet デフォルトアイコン設定
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -117,7 +212,9 @@ function App() {
   const [commentInputs, setCommentInputs] = useState<Record<number, string>>({});
 
   // AIあんぜんアドバイス
-  const [aiAdviceMap, setAiAdviceMap] = useState<Record<number, { advice: string; loading: boolean }>>({});
+  const [aiAdviceMap, setAiAdviceMap] = useState<
+    Record<number, { advice: string; forAdults?: string; actionPoints?: string[]; loading: boolean }>
+  >({});
 
   // 避難所 / AED 案内ルート
   const [guideRoute, setGuideRoute] = useState<{ target: EnhancedHazard; polyline: [number, number][] } | null>(null);
@@ -136,6 +233,43 @@ function App() {
 
   // トースト通知
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // 🎈 まほうのおでかけ・テーマ・おみくじ・チェックリスト State
+  const [currentTheme, setCurrentTheme] = useState<AppTheme>(() => {
+    try {
+      const saved = localStorage.getItem('appTheme') as AppTheme;
+      if (saved && (saved === 'default' || saved === 'sunset' || saved === 'night')) {
+        return saved;
+      }
+    } catch {
+      /* ignore */
+    }
+    return 'default';
+  });
+
+  const [isOmikujiOpen, setIsOmikujiOpen] = useState(false);
+  const [omikujiResult, setOmikujiResult] = useState<string>('ボタンをおしてみてね！ 🎲');
+  const [isShuffling, setIsShuffling] = useState(false);
+
+  const [isChecklistOpen, setIsChecklistOpen] = useState(false);
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('magicChecklist');
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch {
+      /* ignore */
+    }
+    return INITIAL_CHECKLIST;
+  });
+
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [isSoundMuted, setIsSoundMuted] = useState(false);
+
+  const theme = THEME_CONFIG[currentTheme];
+  const checkedCount = checklist.filter(c => c.checked).length;
+  const checkProgressPercent = Math.round((checkedCount / checklist.length) * 100);
 
   // スマホ用タブ切り替え（ちず / ほうこく / いちらん）& 凡例開閉
   const [mobileTab, setMobileTab] = useState<'map' | 'form' | 'list'>('map');
@@ -170,6 +304,74 @@ function App() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
   }, []);
+
+  // 🎨 テーマ切り替えハンドラー
+  const handleSetTheme = useCallback((newTheme: AppTheme) => {
+    setCurrentTheme(newTheme);
+    try {
+      localStorage.setItem('appTheme', newTheme);
+    } catch {
+      /* ignore */
+    }
+    soundEffects.playBeep(600, 0.05);
+    showToast(`テーマを【${THEME_CONFIG[newTheme].name} ${THEME_CONFIG[newTheme].emoji}】にかえたよ！`);
+  }, [showToast]);
+
+  // 🎲 おみくじハンドラー
+  const handleDrawFortune = useCallback(() => {
+    if (isShuffling) return;
+    setIsShuffling(true);
+    soundEffects.playShuffle();
+    setOmikujiResult('シャッフルちゅう... 🎲');
+    let count = 0;
+    const timer = setInterval(() => {
+      const randomItem = FORTUNE_LIST[Math.floor(Math.random() * FORTUNE_LIST.length)];
+      setOmikujiResult(randomItem);
+      soundEffects.playShuffle();
+      count++;
+      if (count > 6) {
+        clearInterval(timer);
+        setIsShuffling(false);
+        soundEffects.playFanfare();
+      }
+    }, 80);
+  }, [isShuffling]);
+
+  // 🎒 チェックリスト切り替えハンドラー
+  const handleToggleCheck = useCallback((id: string) => {
+    setChecklist(prev => {
+      const updated = prev.map(item => {
+        if (item.id === id) {
+          const next = !item.checked;
+          if (next) soundEffects.playCheckOn();
+          else soundEffects.playCheckOff();
+          return { ...item, checked: next };
+        }
+        return item;
+      });
+      try {
+        localStorage.setItem('magicChecklist', JSON.stringify(updated));
+      } catch {
+      /* ignore */
+    }
+
+      const allChecked = updated.every(item => item.checked);
+      if (allChecked) {
+        setTimeout(() => {
+          soundEffects.playFanfare();
+          showToast('🎉 じゅんび かんりょう！ いってらっしゃい！');
+        }, 150);
+      }
+      return updated;
+    });
+  }, [showToast]);
+
+  // 🔇 音声ミュート切り替え
+  const handleToggleMute = useCallback(() => {
+    const muted = soundEffects.toggleMute();
+    setIsSoundMuted(muted);
+    showToast(muted ? '🔇 おとを ミュートにしました' : '🔊 おとを ONにしました！');
+  }, [showToast]);
 
   // ハザード一覧取得
   const fetchHazards = useCallback(async () => {
@@ -264,6 +466,33 @@ function App() {
     localStorage.setItem('homePos', JSON.stringify(pos));
     showToast('🏠 いつものばしょ（自宅）を登録したよ！');
   };
+
+  // 自宅をとりけす
+  const clearHome = () => {
+    setHomePos(null);
+    localStorage.removeItem('homePos');
+    showToast('🏠 いつものばしょを とりけしたよ！');
+  };
+
+  const renderClearHomeButton = () => (
+    <button
+      type="button"
+      onClick={clearHome}
+      style={{
+        marginTop: '0.4rem',
+        padding: '0.3rem 0.6rem',
+        background: '#E74C3C',
+        color: 'white',
+        border: 'none',
+        borderRadius: '10px',
+        cursor: 'pointer',
+        fontSize: '0.8rem',
+        fontWeight: 'bold'
+      }}
+    >
+      🗑️ いつものばしょを とりけす
+    </button>
+  );
 
   // マップクリック時の座標選択
   const handleMapClick = (lat: number, lng: number) => {
@@ -447,6 +676,7 @@ function App() {
       [h.id]: { advice: '', loading: true }
     }));
 
+    const fallbackText = '気をつけて通りましょう。周りをよく見て、あぶないときは むりに ちかづかないでね！';
     try {
       const res = await fetch(`${API_BASE}/api/ai/advice`, {
         method: 'POST',
@@ -459,21 +689,26 @@ function App() {
       });
       if (res.ok) {
         const data = await res.json();
-        const adviceText = data.forKids || data.advice || '気をつけて通りましょう。周りをよく見てね！';
+        const adviceText = data.forKids || data.advice || fallbackText;
         setAiAdviceMap(prev => ({
           ...prev,
-          [h.id]: { advice: adviceText, loading: false }
+          [h.id]: {
+            advice: adviceText,
+            forAdults: typeof data.forAdults === 'string' ? data.forAdults : undefined,
+            actionPoints: Array.isArray(data.actionPoints) ? data.actionPoints : undefined,
+            loading: false
+          }
         }));
       } else {
         setAiAdviceMap(prev => ({
           ...prev,
-          [h.id]: { advice: '気をつけて通りましょう。周りをよく見てね！', loading: false }
+          [h.id]: { advice: fallbackText, loading: false }
         }));
       }
     } catch {
       setAiAdviceMap(prev => ({
         ...prev,
-        [h.id]: { advice: '気をつけて通りましょう。周りをよく見てね！', loading: false }
+        [h.id]: { advice: fallbackText, loading: false }
       }));
     }
   };
@@ -563,7 +798,7 @@ function App() {
       <PwaBanner onNotify={showToast} />
 
       {/* 🌟 ヘッダー */}
-      <header className="app-header">
+      <header className="app-header" style={{ backgroundColor: theme.headerBg, color: theme.headerColor }}>
         <div className="app-header-brand">
           <span className="app-header-icon">🗺️</span>
           <div>
@@ -651,6 +886,133 @@ function App() {
             💓 AED
           </button>
 
+          {/* ✨ おみくじボタン */}
+          <button
+            onClick={() => setIsOmikujiOpen(true)}
+            style={{
+              background: '#FFF9C4',
+              color: '#B7950B',
+              border: 'none',
+              borderRadius: '20px',
+              padding: '0.4rem 0.8rem',
+              fontWeight: 900,
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              boxShadow: '0 2px 5px rgba(0,0,0,0.15)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              transition: 'all 0.2s ease'
+            }}
+          >
+            <span>✨</span>
+            <span>おみくじ</span>
+          </button>
+
+          {/* 🎒 もちものチェックボタン */}
+          <button
+            onClick={() => setIsChecklistOpen(true)}
+            style={{
+              background: checkProgressPercent === 100 ? '#D4EDDA' : '#E8F5E9',
+              color: checkProgressPercent === 100 ? '#155724' : '#2E7D32',
+              border: checkProgressPercent === 100 ? '2px solid #28A745' : 'none',
+              borderRadius: '20px',
+              padding: '0.4rem 0.8rem',
+              fontWeight: 900,
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              boxShadow: '0 2px 5px rgba(0,0,0,0.15)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              transition: 'all 0.2s ease'
+            }}
+          >
+            <span>🎒</span>
+            <span>もちもの</span>
+            <span style={{
+              background: checkProgressPercent === 100 ? '#28A745' : '#4CAF50',
+              color: 'white',
+              borderRadius: '10px',
+              padding: '1px 6px',
+              fontSize: '0.72rem',
+              fontWeight: 'bold'
+            }}>
+              {checkProgressPercent}%
+            </span>
+          </button>
+
+          {/* 🎨 テーマ切り替えボタン */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            background: 'rgba(255, 255, 255, 0.2)',
+            borderRadius: '20px',
+            padding: '2px',
+            gap: '2px'
+          }}>
+            {(['default', 'sunset', 'night'] as AppTheme[]).map(t => (
+              <button
+                key={t}
+                onClick={() => handleSetTheme(t)}
+                title={THEME_CONFIG[t].name}
+                style={{
+                  background: currentTheme === t ? 'white' : 'transparent',
+                  color: currentTheme === t ? '#333' : 'white',
+                  border: 'none',
+                  borderRadius: '16px',
+                  padding: '0.3rem 0.5rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                  boxShadow: currentTheme === t ? '0 2px 4px rgba(0,0,0,0.2)' : 'none',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                {THEME_CONFIG[t].emoji}
+              </button>
+            ))}
+          </div>
+
+          {/* 💡 しくみ解説ボタン */}
+          <button
+            onClick={() => setIsGuideOpen(true)}
+            style={{
+              background: '#EDE7F6',
+              color: '#5E35B1',
+              border: 'none',
+              borderRadius: '20px',
+              padding: '0.4rem 0.7rem',
+              fontWeight: 900,
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              boxShadow: '0 2px 4px rgba(0,0,0,0.15)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.3rem'
+            }}
+          >
+            <span>💡</span>
+            <span>しくみ</span>
+          </button>
+
+          {/* 🔊/🔇 音声トグル */}
+          <button
+            onClick={handleToggleMute}
+            title={isSoundMuted ? '音をならす' : '音を消す'}
+            style={{
+              background: 'white',
+              border: 'none',
+              borderRadius: '20px',
+              padding: '0.4rem 0.6rem',
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              boxShadow: '0 2px 4px rgba(0,0,0,0.15)'
+            }}
+          >
+            {isSoundMuted ? '🔇' : '🔊'}
+          </button>
+
           <button
             className="header-action-btn"
             onClick={() => setIsFeedbackOpen(true)}
@@ -666,7 +1028,11 @@ function App() {
       </header>
 
       {/* 🏷️ 危険カテゴリ絞り込みフィルターバー */}
-      <div className="filter-bar">
+      <div className="filter-bar" style={{
+        background: theme.filterBg,
+        borderBottomColor: theme.filterBorder,
+        transition: 'background 0.3s ease, border-color 0.3s ease'
+      }}>
         <span style={{ fontSize: '0.85rem', fontWeight: 900, color: '#D35400', display: 'flex', alignItems: 'center', gap: '0.2rem', flexShrink: 0 }}>
           <span>🔍</span>
           <span className="filter-label-text">しぼりこみ:</span>
@@ -753,7 +1119,101 @@ function App() {
       <div className="app-main" data-mobile-tab={mobileTab}>
         
         {/* 📋 左側サイドバー（投稿フォーム ＆ リスト） */}
-        <aside className="app-sidebar">
+        <aside className="app-sidebar" style={{
+          backgroundColor: theme.asideBg,
+          borderRightColor: theme.cardBorder,
+          transition: 'background-color 0.3s ease'
+        }}>
+          
+          {/* 🎈 まほうのおでかけサポート（おみくじ・もちものクイック表示） */}
+          <div style={{
+            backgroundColor: theme.cardBg,
+            padding: '0.8rem 1rem',
+            borderRadius: '16px',
+            boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
+            marginBottom: '1rem',
+            border: `1px solid ${theme.cardBorder}`
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
+              <span style={{ fontWeight: 900, fontSize: '0.95rem', color: theme.accent, display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                <span>🎈</span>
+                <span>まほうのおでかけナビ</span>
+              </span>
+              <button
+                onClick={() => setIsGuideOpen(true)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: theme.subText,
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                  textDecoration: 'underline'
+                }}
+              >
+                💡 しくみ
+              </button>
+            </div>
+
+            {/* おみくじミニ表示 */}
+            <div style={{
+              background: currentTheme === 'night' ? 'rgba(255,255,255,0.05)' : '#FFFDE7',
+              borderRadius: '12px',
+              padding: '0.6rem 0.8rem',
+              marginBottom: '0.6rem',
+              border: `1px dashed ${theme.accent}`
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.3rem' }}>
+                <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: theme.textColor }}>✨ 今日のあんぜん おみくじ</span>
+                <button
+                  onClick={handleDrawFortune}
+                  disabled={isShuffling}
+                  style={{
+                    background: theme.accent,
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '12px',
+                    padding: '2px 8px',
+                    fontSize: '0.72rem',
+                    fontWeight: 'bold',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {isShuffling ? '🎲 ...' : '🎲 ひく'}
+                </button>
+              </div>
+              <div style={{ fontSize: '0.82rem', color: theme.textColor, fontWeight: 'bold', minHeight: '1.2rem' }}>
+                {omikujiResult}
+              </div>
+            </div>
+
+            {/* もちもの進捗ミニ表示 */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.3rem' }}>
+                <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: theme.textColor }}>🎒 もちものチェック</span>
+                <button
+                  onClick={() => setIsChecklistOpen(true)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: theme.accent,
+                    fontSize: '0.75rem',
+                    fontWeight: 'bold',
+                    cursor: 'pointer'
+                  }}
+                >
+                  かくにん ({checkedCount}/{checklist.length}) ›
+                </button>
+              </div>
+              <div style={{ width: '100%', height: '8px', background: 'rgba(120,120,120,0.2)', borderRadius: '999px', overflow: 'hidden' }}>
+                <div style={{
+                  width: `${checkProgressPercent}%`,
+                  height: '100%',
+                  background: checkProgressPercent === 100 ? '#2ECC71' : theme.accent,
+                  transition: 'width 0.3s ease'
+                }} />
+              </div>
+            </div>
+          </div>
           
           {/* 📝 投稿フォーム */}
           <div className="sidebar-form-section" style={{
@@ -1305,21 +1765,34 @@ function App() {
                   <div style={{ textAlign: 'center' }}>
                     <strong>📍 いまいるばしょ</strong>
                     <br />
-                    <button
-                      onClick={() => setAsHome(userPos[0], userPos[1])}
-                      style={{
-                        marginTop: '0.4rem',
-                        padding: '0.3rem 0.6rem',
-                        background: '#2C3E50',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '10px',
-                        cursor: 'pointer',
-                        fontSize: '0.8rem'
-                      }}
-                    >
-                      🏠 ここを「いつものばしょ」にする
-                    </button>
+                    {homePos && homePos[0] === userPos[0] && homePos[1] === userPos[1] ? (
+                      <div style={{ marginTop: '0.4rem', fontSize: '0.78rem', color: '#27AE60', fontWeight: 'bold' }}>
+                        ✅ いつものばしょに とうろくずみ
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setAsHome(userPos[0], userPos[1])}
+                        style={{
+                          marginTop: '0.4rem',
+                          padding: '0.3rem 0.6rem',
+                          background: '#2C3E50',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '10px',
+                          cursor: 'pointer',
+                          fontSize: '0.8rem'
+                        }}
+                      >
+                        🏠 ここを「いつものばしょ」にする
+                      </button>
+                    )}
+                    {homePos && (
+                      <>
+                        <br />
+                        {renderClearHomeButton()}
+                      </>
+                    )}
                   </div>
                 </Popup>
               </Marker>
@@ -1331,6 +1804,8 @@ function App() {
                 <Popup>
                   <div style={{ textAlign: 'center' }}>
                     <strong>🏠 いつものばしょ（じたく）</strong>
+                    <br />
+                    {renderClearHomeButton()}
                   </div>
                 </Popup>
               </Marker>
@@ -1395,9 +1870,46 @@ function App() {
                       {/* AIあんぜんアドバイス */}
                       <div style={{ marginTop: '0.6rem', borderTop: '1px dashed #E0E0E0', paddingTop: '0.4rem' }}>
                         {adviceState?.advice ? (
-                          <div style={{ background: '#E8F8F5', padding: '0.5rem', borderRadius: '8px', fontSize: '0.85rem', color: '#16A085' }}>
-                            <strong>🤖 AIあんぜんアドバイス:</strong>
-                            <p style={{ margin: '0.2rem 0 0 0' }}>{adviceState.advice}</p>
+                          <div style={{
+                            background: '#E8F8F5',
+                            padding: '0.6rem',
+                            borderRadius: '8px',
+                            fontSize: '0.84rem',
+                            color: '#117864',
+                            lineHeight: 1.5,
+                            maxHeight: '220px',
+                            overflowY: 'auto'
+                          }}>
+                            <div>
+                              <strong>🤖 AIあんぜんアドバイス:</strong>
+                              <p style={{ margin: '0.25rem 0 0 0', color: '#1B4F72' }}>{adviceState.advice}</p>
+                            </div>
+
+                            {adviceState.actionPoints && adviceState.actionPoints.length > 0 && (
+                              <div style={{ marginTop: '0.45rem', paddingTop: '0.35rem', borderTop: '1px dashed #A3E4D7' }}>
+                                <strong>📋 きをつけるポイント:</strong>
+                                <ul style={{ margin: '0.2rem 0 0 1.1rem', padding: 0, color: '#0E6251' }}>
+                                  {adviceState.actionPoints.map((pt, idx) => (
+                                    <li key={idx} style={{ marginBottom: '0.15rem' }}>{pt}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            {adviceState.forAdults && (
+                              <div style={{
+                                marginTop: '0.45rem',
+                                padding: '0.4rem 0.5rem',
+                                background: '#FFFFFF',
+                                borderRadius: '6px',
+                                border: '1px solid #D1F2EB',
+                                fontSize: '0.78rem',
+                                color: '#2C3E50'
+                              }}>
+                                <strong>👨‍👩‍👧 おとな・ほごしゃの ひとへ:</strong>
+                                <p style={{ margin: '0.2rem 0 0 0' }}>{adviceState.forAdults}</p>
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <button
@@ -1798,6 +2310,233 @@ function App() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ✨ おみくじモーダル */}
+      {isOmikujiOpen && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 2000,
+          padding: '1rem'
+        }}>
+          <div style={{ background: 'white', borderRadius: '24px', padding: '1.6rem', width: '100%', maxWidth: '420px', textAlign: 'center', boxShadow: '0 10px 30px rgba(0,0,0,0.2)' }}>
+            <span style={{ fontSize: '2.5rem' }}>✨</span>
+            <h3 style={{ margin: '0.4rem 0 0.8rem 0', color: '#D35400', fontSize: '1.3rem' }}>
+              きょうの あんぜん おみくじ
+            </h3>
+            <p style={{ fontSize: '0.88rem', color: '#666', marginBottom: '1.2rem' }}>
+              おでかけ前に おみくじを ひいて、安全にすごす まほうのメッセージを うけとろう！
+            </p>
+
+            <div style={{
+              padding: '1.2rem 1rem',
+              background: '#FFF9E6',
+              borderRadius: '16px',
+              border: '2px dashed #F39C12',
+              fontSize: '1.15rem',
+              fontWeight: 900,
+              color: '#D35400',
+              minHeight: '60px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginBottom: '1.2rem',
+              boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.05)'
+            }}>
+              {omikujiResult}
+            </div>
+
+            <button
+              onClick={handleDrawFortune}
+              disabled={isShuffling}
+              style={{
+                width: '100%',
+                padding: '0.8rem',
+                borderRadius: '20px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #FF6B6B 0%, #FF8E53 100%)',
+                color: 'white',
+                fontWeight: 900,
+                fontSize: '1.1rem',
+                cursor: 'pointer',
+                boxShadow: '0 4px 14px rgba(255, 107, 107, 0.4)',
+                marginBottom: '0.8rem',
+                transition: 'all 0.2s'
+              }}
+            >
+              {isShuffling ? 'シャッフルちゅう... 🎲' : 'おみくじを ひく！ 🎲'}
+            </button>
+
+            <button
+              onClick={() => setIsOmikujiOpen(false)}
+              style={{ width: '100%', padding: '0.6rem', borderRadius: '20px', border: 'none', background: '#ECEFF1', color: '#546E7A', fontWeight: 'bold', cursor: 'pointer' }}
+            >
+              とじる
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 🎒 もちものチェックリストモーダル */}
+      {isChecklistOpen && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 2000,
+          padding: '1rem'
+        }}>
+          <div style={{ background: 'white', borderRadius: '24px', padding: '1.6rem', width: '100%', maxWidth: '440px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)' }}>
+            <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
+              <span style={{ fontSize: '2.5rem' }}>🎒</span>
+              <h3 style={{ margin: '0.4rem 0 0.2rem 0', color: '#2ECC71', fontSize: '1.3rem' }}>
+                おでかけ まほうのチェック
+              </h3>
+              <p style={{ fontSize: '0.85rem', color: '#666' }}>
+                ぜんぶそろったら「じゅんび かんりょう」の音が鳴るよ！
+              </p>
+            </div>
+
+            {/* プログレスバー */}
+            <div style={{ marginBottom: '1.2rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', fontWeight: 'bold', color: '#2C3E50', marginBottom: '0.4rem' }}>
+                <span>じゅんびメーター</span>
+                <span style={{ color: checkProgressPercent === 100 ? '#2ECC71' : '#FF6B6B' }}>
+                  {checkProgressPercent === 100 ? '🎉 じゅんび かんりょう！' : `${checkProgressPercent}%`}
+                </span>
+              </div>
+              <div style={{ width: '100%', height: '14px', background: '#ECEFF1', borderRadius: '999px', overflow: 'hidden' }}>
+                <div style={{
+                  width: `${checkProgressPercent}%`,
+                  height: '100%',
+                  background: checkProgressPercent === 100 ? 'linear-gradient(90deg, #2ECC71 0%, #27AE60 100%)' : 'linear-gradient(90deg, #4ECDC4 0%, #FF6B6B 100%)',
+                  transition: 'width 0.4s ease'
+                }} />
+              </div>
+            </div>
+
+            {/* チェックリスト */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '1.2rem' }}>
+              {checklist.map(item => (
+                <div
+                  key={item.id}
+                  onClick={() => handleToggleCheck(item.id)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.8rem',
+                    padding: '0.7rem 1rem',
+                    borderRadius: '14px',
+                    background: item.checked ? '#F0FBF5' : '#F8F9FA',
+                    border: item.checked ? '2px solid #A8E6CF' : '1px solid #E0E0E0',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={item.checked}
+                    onChange={() => {}} // onClick on container handles it
+                    style={{ width: '20px', height: '20px', cursor: 'pointer' }}
+                  />
+                  <span style={{
+                    fontSize: '0.95rem',
+                    fontWeight: 'bold',
+                    color: item.checked ? '#7F8C8D' : '#2C3E50',
+                    textDecoration: item.checked ? 'line-through' : 'none'
+                  }}>
+                    {item.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={() => setIsChecklistOpen(false)}
+              style={{ width: '100%', padding: '0.7rem', borderRadius: '20px', border: 'none', background: '#2ECC71', color: 'white', fontWeight: 900, fontSize: '1rem', cursor: 'pointer' }}
+            >
+              とじる
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 💡 アプリのしくみ解説モーダル */}
+      {isGuideOpen && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 2000,
+          padding: '1rem'
+        }}>
+          <div style={{ background: 'white', borderRadius: '24px', padding: '1.6rem', width: '100%', maxWidth: '480px', maxHeight: '85vh', overflowY: 'auto', boxShadow: '0 10px 30px rgba(0,0,0,0.2)' }}>
+            <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
+              <span style={{ fontSize: '2.5rem' }}>💡</span>
+              <h3 style={{ margin: '0.4rem 0 0.2rem 0', color: '#5E35B1', fontSize: '1.3rem' }}>
+                このアプリの しくみ
+              </h3>
+              <p style={{ fontSize: '0.85rem', color: '#666' }}>
+                ウェブアプリが どうやって うごいているか みてみよう！
+              </p>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', marginBottom: '1.2rem', fontSize: '0.88rem', lineHeight: 1.6 }}>
+              <div style={{ padding: '0.8rem', background: '#FFF3E0', borderRadius: '12px' }}>
+                <strong style={{ color: '#E65100' }}>🌐 HTML（骨組み）</strong>
+                <p style={{ margin: '0.3rem 0 0 0', color: '#444' }}>画面の「ボタン」「文字」「チェックリスト」など、アプリの部品をならべています。</p>
+              </div>
+
+              <div style={{ padding: '0.8rem', background: '#E3F2FD', borderRadius: '12px' }}>
+                <strong style={{ color: '#1565C0' }}>🎨 CSS（見た目・色）</strong>
+                <p style={{ margin: '0.3rem 0 0 0', color: '#444' }}>ボタンの丸みや、可愛いテーマカラー（あおぞら・ゆうやけ・よる）、アニメーションを飾っています。</p>
+              </div>
+
+              <div style={{ padding: '0.8rem', background: '#FFF9C4', borderRadius: '12px' }}>
+                <strong style={{ color: '#F57F17' }}>⚡ JavaScript & React（動き）</strong>
+                <p style={{ margin: '0.3rem 0 0 0', color: '#444' }}>ボタンを押したときのおみくじ演出や、ピコンと鳴る効果音（Web Audio API）、持ち物の進捗計算をしています。</p>
+              </div>
+
+              <div style={{ padding: '0.8rem', background: '#E8F5E9', borderRadius: '12px' }}>
+                <strong style={{ color: '#2E7D32' }}>🗺️ Leaflet（地図）</strong>
+                <p style={{ margin: '0.3rem 0 0 0', color: '#444' }}>危険な場所のピンや、天童市の避難所・AEDオープンデータを地図の上にきれいに表示しています。</p>
+              </div>
+
+              <div style={{ padding: '0.8rem', background: '#EDE7F6', borderRadius: '12px' }}>
+                <strong style={{ color: '#5E35B1' }}>🚀 Express / データベース（保存）</strong>
+                <p style={{ margin: '0.3rem 0 0 0', color: '#444' }}>みんなが報告してくれた「危ない場所」や「ご意見」を安全に保存して、いつでも見られるようにしています。</p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setIsGuideOpen(false)}
+              style={{ width: '100%', padding: '0.6rem', borderRadius: '20px', border: 'none', background: '#5E35B1', color: 'white', fontWeight: 900, fontSize: '1rem', cursor: 'pointer' }}
+            >
+              なるほど！ とじる
+            </button>
           </div>
         </div>
       )}
