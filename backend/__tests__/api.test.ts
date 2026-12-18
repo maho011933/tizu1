@@ -94,6 +94,41 @@ describe('Backend Hazard API Endpoints (バックエンドAPIテスト)', () => 
       const fileData = JSON.parse(fs.readFileSync(TEST_DATA_FILE, 'utf8'));
       expect(fileData.length).toBe(3);
     });
+
+    it('指定した危険度 level (2 や 5) を保存でき、範囲外は 1〜5 に補正されること', async () => {
+      const resLv2 = await request(app)
+        .post('/api/hazards')
+        .field('lat', '35.6910')
+        .field('lng', '139.6930')
+        .field('type', 'Lighting')
+        .field('description', '少し暗い道')
+        .field('level', '2');
+
+      expect(resLv2.status).toBe(201);
+      expect(resLv2.body.level).toBe(2);
+
+      const resLv5 = await request(app)
+        .post('/api/hazards')
+        .field('lat', '35.6920')
+        .field('lng', '139.6940')
+        .field('type', 'Crime')
+        .field('description', 'とても危険な場所')
+        .field('level', '5');
+
+      expect(resLv5.status).toBe(201);
+      expect(resLv5.body.level).toBe(5);
+
+      const resClamped = await request(app)
+        .post('/api/hazards')
+        .field('lat', '35.6930')
+        .field('lng', '139.6950')
+        .field('type', 'Traffic')
+        .field('description', '範囲外の危険度テスト')
+        .field('level', '99');
+
+      expect(resClamped.status).toBe(201);
+      expect(resClamped.body.level).toBe(5);
+    });
   });
 
   describe('POST /api/hazards/:id/comments', () => {
@@ -148,6 +183,25 @@ describe('Backend Hazard API Endpoints (バックエンドAPIテスト)', () => 
       const target = fileData.find((h: any) => h.id === 1);
       expect(target.type).toBe('Disaster');
       expect(target.description).toBe('水路の増水に注意（更新済）');
+    });
+
+    it('危険度 level を指定して更新でき、省略時は既存の level を維持すること', async () => {
+      const updateLv5 = await request(app)
+        .put('/api/hazards/1')
+        .field('type', 'Traffic')
+        .field('description', '交通量が非常に多い')
+        .field('level', '5');
+
+      expect(updateLv5.status).toBe(200);
+      expect(updateLv5.body.level).toBe(5);
+
+      const keepLevel = await request(app)
+        .put('/api/hazards/1')
+        .field('type', 'Traffic')
+        .field('description', '説明のみ更新');
+
+      expect(keepLevel.status).toBe(200);
+      expect(keepLevel.body.level).toBe(5);
     });
 
     it('存在しないハザードIDを更新しようとした場合は 404 エラーを返すこと', async () => {

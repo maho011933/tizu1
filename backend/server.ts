@@ -101,6 +101,22 @@ function writeLocalHazards(hazards: any[]) {
   fs.writeFileSync(DATA_FILE, JSON.stringify(hazards, null, 2), 'utf8');
 }
 
+// 補助関数: 危険度レベル（1〜5）の安全なパース・クランプ
+function parseHazardLevel(levelInput: unknown, dangerLevelInput?: unknown): number | null {
+  const raw =
+    levelInput !== undefined && levelInput !== null && levelInput !== ''
+      ? levelInput
+      : dangerLevelInput;
+  if (raw === undefined || raw === null || raw === '') {
+    return null;
+  }
+  const parsed = typeof raw === 'number' ? raw : parseInt(String(raw), 10);
+  if (!Number.isFinite(parsed)) {
+    return null;
+  }
+  return Math.min(Math.max(Math.round(parsed), 1), 5);
+}
+
 // Gemini AI モジュールルーター
 app.use('/api/ai', aiRoutes);
 
@@ -116,6 +132,8 @@ app.get('/api/hazards', async (_req, res) => {
           id,
           type,
           description,
+          COALESCE(level, 3) AS level,
+          COALESCE(time_of_day, 'all') AS "timeOfDay",
           image_url AS "imageUrl",
           ST_Y(geom) AS lat,
           ST_X(geom) AS lng,
@@ -156,21 +174,17 @@ app.post('/api/hazards', upload.single('image'), async (req, res) => {
       imageUrl = uploadResult.url;
     }
 
-    const hazardLevel = level ? parseInt(level) : (dangerLevel ? parseInt(dangerLevel) : 3);
+    const hazardLevel = parseHazardLevel(level, dangerLevel) ?? 3;
     const hazardTime = timeOfDay || 'all';
 
     if (isDbConnected()) {
       const result = await pool.query(
-        `INSERT INTO hazards (type, description, image_url, comments, geom)
-         VALUES ($1, $2, $3, $4, ST_SetSRID(ST_MakePoint($5, $6), 4326))
-         RETURNING id, type, description, image_url AS "imageUrl", ST_Y(geom) AS lat, ST_X(geom) AS lng, comments;`,
-        [type, description, imageUrl, JSON.stringify([]), parsedLng, parsedLat]
+        `INSERT INTO hazards (type, description, level, time_of_day, image_url, comments, geom)
+         VALUES ($1, $2, $3, $4, $5, $6, ST_SetSRID(ST_MakePoint($7, $8), 4326))
+         RETURNING id, type, description, COALESCE(level, 3) AS level, COALESCE(time_of_day, 'all') AS "timeOfDay", image_url AS "imageUrl", ST_Y(geom) AS lat, ST_X(geom) AS lng, comments;`,
+        [type, description, hazardLevel, hazardTime, imageUrl, JSON.stringify([]), parsedLng, parsedLat]
       );
-      const newHazard = {
-        ...result.rows[0],
-        level: hazardLevel,
-        timeOfDay: hazardTime
-      };
+      const newHazard = result.rows[0];
 
       // hazards.json もバックアップ同期
       const localHazards = readLocalHazards();
@@ -228,7 +242,8 @@ app.put('/api/hazards/:id', upload.single('image'), async (req, res) => {
       }
     }
 
-    let imageUrl: string | null = req.body.imageUrl === 'null' ? null : req.body.imageUrl;
+    let imageUrl: string | null | undefined =
+      req.body.imageUrl === 'null' ? null : req.body.imageUrl;
     if (req.file) {
       const uploadResult = await uploadImage(req.file, PORT);
       imageUrl = uploadResult.url;
@@ -239,25 +254,26 @@ app.put('/api/hazards/:id', upload.single('image'), async (req, res) => {
       await deleteImage(oldImageUrl);
     }
 
-    const hazardLevel = level ? parseInt(level) : (dangerLevel ? parseInt(dangerLevel) : 3);
-    const hazardTime = timeOfDay || 'all';
+    const nextLevel = parseHazardLevel(level, dangerLevel);
+    const nextTime = timeOfDay || null;
+    const nextImageUrl = imageUrl !== undefined ? imageUrl : oldImageUrl;
 
     if (isDbConnected()) {
       const result = await pool.query(
         `UPDATE hazards 
-         SET type = $1, description = $2, image_url = $3
-         WHERE id = $4
-         RETURNING id, type, description, image_url AS "imageUrl", ST_Y(geom) AS lat, ST_X(geom) AS lng, comments;`,
-        [type, description, imageUrl, id]
+         SET type = COALESCE($1, type),
+             description = COALESCE($2, description),
+             level = COALESCE($3, level),
+             time_of_day = COALESCE($4, time_of_day),
+             image_url = $5
+         WHERE id = $6
+         RETURNING id, type, description, COALESCE(level, 3) AS level, COALESCE(time_of_day, 'all') AS "timeOfDay", image_url AS "imageUrl", ST_Y(geom) AS lat, ST_X(geom) AS lng, comments;`,
+        [type || null, description ?? null, nextLevel, nextTime, nextImageUrl, id]
       );
 
       if (result.rowCount === 0) return res.status(404).json({ error: 'Hazard not found' });
 
-      const updated = {
-        ...result.rows[0],
-        level: hazardLevel,
-        timeOfDay: hazardTime
-      };
+      const updated = result.rows[0];
 
       // hazards.json 同期
       const hazards = readLocalHazards();
@@ -279,8 +295,8 @@ app.put('/api/hazards/:id', upload.single('image'), async (req, res) => {
       ...hazards[index],
       type: type || hazards[index].type,
       description: description || hazards[index].description,
-      level: hazardLevel || hazards[index].level,
-      timeOfDay: hazardTime || hazards[index].timeOfDay,
+      level: nextLevel ?? hazards[index].level ?? 3,
+      timeOfDay: nextTime || hazards[index].timeOfDay || 'all',
       imageUrl: imageUrl !== undefined ? imageUrl : hazards[index].imageUrl
     };
 
@@ -430,6 +446,8 @@ app.get('/api/hazards/nearby', async (req, res) => {
           id,
           type,
           description,
+          COALESCE(level, 3) AS level,
+          COALESCE(time_of_day, 'all') AS "timeOfDay",
           image_url AS "imageUrl",
           ST_Y(geom) AS lat,
           ST_X(geom) AS lng,
@@ -528,6 +546,8 @@ const handleLocationTrigger = async (req: Request, res: Response) => {
           id,
           type,
           description,
+          COALESCE(level, 3) AS level,
+          COALESCE(time_of_day, 'all') AS "timeOfDay",
           image_url AS "imageUrl",
           ST_Y(geom) AS lat,
           ST_X(geom) AS lng,
@@ -653,6 +673,8 @@ app.get('/api/hazards/stats', async (req, res) => {
           id,
           type,
           description,
+          COALESCE(level, 3) AS level,
+          COALESCE(time_of_day, 'all') AS "timeOfDay",
           image_url AS "imageUrl",
           ST_Y(geom) AS lat,
           ST_X(geom) AS lng,
