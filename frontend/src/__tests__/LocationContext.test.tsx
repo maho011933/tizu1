@@ -65,6 +65,7 @@ describe('LocationContext (位置情報・アバター管理・追跡機能)', (
         expect(avatar.color).toMatch(/^#[0-9A-Fa-f]{6}$/);
         expect(['walk', 'vehicle', 'pet']).toContain(avatar.type);
       });
+      expect(AVATAR_OPTIONS.find((a) => a.id === 'komodo')?.label).toBe('トカゲ');
     });
   });
 
